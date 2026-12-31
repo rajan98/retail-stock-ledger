@@ -16,12 +16,12 @@ const noBetterAuth = {
   message: "better-auth may only be imported in src/core/auth/better-auth. Use the AuthProvider.",
 };
 const noDeepModuleImports = {
-  regex: "^(@/|\\.{1,2}/)(.*/)?modules/[^/]+/(?!index$)",
-  message: "Import other modules only from @/modules/<module>.",
+  regex: "^(@/|\\.{1,2}/)(.*/)?modules/[^/]+/(?!index$|validators$|types$)",
+  message: "Import other modules only from @/modules/<module>, or its client-safe validators/types.",
 };
 const noRelativeCrossModule = {
-  regex: `^(\\.\\./)+(${moduleNames})/(?!index$)`,
-  message: "Import other modules only from @/modules/<module>.",
+  regex: `^(\\.\\./)+(${moduleNames})/(?!index$|validators$|types$)`,
+  message: "Import other modules only from @/modules/<module>, or its client-safe validators/types.",
 };
 const noModulesInCore = {
   regex: "^(@/|\\.{1,2}/)(.*/)?modules($|/)",

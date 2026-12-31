@@ -58,6 +58,8 @@ export const stores = rsl.table(
   },
   (t) => [
     unique("rsl_uq_stores_org_code").on(t.orgId, t.code),
+    // Document numbers carry the prefix, so two stores of one organization must not share it (GST).
+    unique("rsl_uq_stores_org_doc_prefix").on(t.orgId, t.docPrefix),
     enumCheck("rsl_ck_stores_gst_registration_type", t.gstRegistrationType, GST_REGISTRATION_TYPES),
     check("rsl_ck_stores_gstin_required", sql`${t.gstRegistrationType} = 'unregistered' or ${t.gstin} is not null`),
   ],

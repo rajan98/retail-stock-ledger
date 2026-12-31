@@ -29,6 +29,13 @@
       "when": 1798728194719,
       "tag": "0003_rsl_identity_tenancy_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798729539451,
+      "tag": "0004_rsl_store_doc_prefix_unique",
+      "breakpoints": true
     }
   ]
 }

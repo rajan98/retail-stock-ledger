@@ -27,6 +27,8 @@ export async function startEmbeddedDb(): Promise<TestDbConfig & { stop: () => Pr
     password: "postgres",
     port,
     persistent: false,
+    // Windows would default to WIN1252, which cannot store "₹" or other non-Latin text.
+    initdbFlags: ["--encoding=UTF8", "--locale=C"],
     onLog: () => {},
   });
   await server.initialise();

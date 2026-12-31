@@ -24,7 +24,8 @@ export type AuditEvent = {
   entryVisibility?: EntryVisibility;
 };
 
-const SECRET_KEY = /password|pin|token|secret|hash/i;
+// Keys whose values must never reach the audit log ("pincode" is not a PIN).
+const SECRET_KEY = /password|secret|token|hash|^(owner_?)?pin$/i;
 
 function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact);

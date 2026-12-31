@@ -21,7 +21,7 @@ export async function getSetting<K extends SettingKey>(target: SettingTarget, ke
     .from(settings)
     .where(and(eq(settings.orgId, target.orgId), eq(settings.key, key), or(...levels)));
   // Store row first.
-  for (const row of rows.sort((a) => (a.storeId ? -1 : 1))) {
+  for (const row of rows.sort((a, b) => Number(!a.storeId) - Number(!b.storeId))) {
     const parsed = definition.schema.safeParse(row.value);
     if (parsed.success) return parsed.data as SettingValue<K>;
   }
