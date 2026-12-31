@@ -19,7 +19,7 @@
     "db:generate:custom": "drizzle-kit generate --custom",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
-    "rsl:create-super-admin": "tsx scripts/create-super-admin.ts",
+    "rsl:create-super-admin": "tsx --conditions=react-server scripts/create-super-admin.ts",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "cf:deploy": "tsx scripts/check-deploy-env.ts && opennextjs-cloudflare build && opennextjs-cloudflare deploy"

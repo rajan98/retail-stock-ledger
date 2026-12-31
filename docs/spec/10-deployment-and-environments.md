@@ -23,6 +23,13 @@ No environment sends email in v1. The production domain is not decided; use the 
 - Hyperdrive config points to Supabase's **direct connection or session-mode pooler (port 5432)** with user `rsl_app`.
   Hyperdrive does its own pooling, so Supabase transaction mode is not used under Hyperdrive.
 - Scripts: `pnpm cf:build` (opennextjs-cloudflare build), `pnpm cf:preview` (local workerd), `pnpm cf:deploy`.
+- **Node ≥ 22.19** (Wrangler). OpenNext does not fully support Windows: build and deploy from CI (Linux) or WSL.
+- **Never deploy from a folder that has any `.env*` file** (except `.env.example`): OpenNext copies their values into
+  the Worker bundle. `cf:deploy` refuses via `scripts/check-deploy-env.ts`.
+- `cf:preview` reads `.dev.vars` for app variables and `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` from
+  `.env.local` for the local Hyperdrive binding (`wrangler.jsonc` holds only a dummy value).
+- Images are not optimized server-side (`images.unoptimized`), and `next.config.ts` force-includes Next's native-route
+  files that the standalone output omits.
 - Do **not** use `middleware.ts`/`proxy.ts` (Node middleware support in OpenNext is experimental). Auth is enforced in layouts and actions.
 
 ### Alternative: Vercel (no code changes)

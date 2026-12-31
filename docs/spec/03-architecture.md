@@ -107,9 +107,9 @@ src/
     tenancy/ platform-admin/ catalog/ inventory/ parties/ purchasing/ sales/ cash/ analytics/ media/ data-import/
   components/
     ui/             shadcn primitives (generated; import `cn` from the shadcn `cn` package)
-  lib/utils.ts      shadcn re-export of `cn` (generated)
     shared/         reusable app components (see 07-shared-code-registry.md)
     layout/         AppShell, TopBar, StoreSwitcher, SideNav, MobileNav
+  lib/utils.ts      shadcn re-export of `cn` (generated)
   hooks/            shared client hooks
   styles/           globals.css (Tailwind + theme tokens)
 db/ bootstrap/ migrations/ seeds/
@@ -149,7 +149,7 @@ type RequestContext = {
 | File | Contains | May import |
 |---|---|---|
 | `index.ts` | Public API: re-exports the services, queries, types and components other modules may use | own files |
-| `schema.ts` | Drizzle table definitions for this module (all `rsl.table('rsl_…')`) | `core/db/columns`, other modules' `schema` via `index.ts` for FKs |
+| `schema.ts` | Drizzle table definitions for this module (all `rsl.table('rsl_…')`) | `core/db/columns`, `core/db/rsl-schema` (not `core/db`), other modules' `schema.ts` directly for FKs |
 | `types.ts` | `as const` enums, domain types | – |
 | `validators.ts` | Zod schemas for inputs (shared client + server) | `types.ts`, `core/money` |
 | `service.ts` | Mutations and business rules (server-only) | core, other modules' `index.ts` |
@@ -174,8 +174,9 @@ Big modules may split `service.ts` into `service/<feature>.ts`, re-exported from
 Adding a vendor = add a new implementation file + a value for the selector env var + docs ([rsl-vendor-switch](../../.github/skills/rsl-vendor-switch/SKILL.md)).
 
 ### 6.1 DB connection rules (important on Workers)
-- **Never** create a DB client at module scope. Use `getDb()`, which creates or reuses one **per request**
-  (React `cache()` in RSC and actions; explicit creation in route handlers and scripts).
+- **Never** create a DB client at module scope. Use `getDb()` **once per request** and pass the instance on (`ctx.db`).
+  React `cache()` reuses it only while rendering Server Components; in actions, route handlers and scripts every call
+  creates a new client (Workers allow few simultaneous connections).
 - `hyperdrive` mode: `postgres(env.HYPERDRIVE.connectionString, { max: 5, fetch_types: false })`.
 - `pooled` mode (Vercel/Node with Supavisor transaction mode): `prepare: false`.
 - All Drizzle tables are schema-qualified (`rsl.table(...)`), so `search_path` does not matter.
@@ -187,7 +188,7 @@ Adding a vendor = add a new implementation file + a value for the selector env v
 - Reference data (units, settings registry) may use `React.cache()` per request. There is no cross-request in-memory cache (Workers are stateless).
 
 ## 8. Errors and logging
-- `AppError(code, message, { status, details })`. Codes: `UNAUTHENTICATED`, `FORBIDDEN`, `ORG_SUSPENDED`, `FEATURE_DISABLED`,
+- `AppError(code, message, { details, cause })`; the HTTP status follows from the code. Codes: `UNAUTHENTICATED`, `FORBIDDEN`, `ORG_SUSPENDED`, `FEATURE_DISABLED`,
   `LIMIT_REACHED`, `NOT_FOUND`, `VALIDATION`, `CONFLICT`, `INSUFFICIENT_STOCK`, `PERIOD_LOCKED`, `INVALID_STATE`, `INTERNAL`.
 - Unknown errors are logged with `requestId` and returned as `INTERNAL` with no internals leaked.
 - The logger emits JSON lines: `{ level, msg, requestId, orgId, storeId, userId, ...fields }`.

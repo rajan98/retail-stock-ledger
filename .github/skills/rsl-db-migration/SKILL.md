@@ -10,7 +10,8 @@ Spec: [04-database.md](../../../docs/spec/04-database.md). ADRs 0002, 0003, 0004
 ## Hard rules
 1. Every table is declared with `rsl.table('rsl_<name>', …)` in the **owning module's** `schema.ts` and re-exported in `src/core/db/schema.ts`.
 2. Names follow spec 04 §2 (`rsl_idx_…`, `rsl_uq_…`, `rsl_ck_…`, `rsl_trg_…`, `rsl_fn_…`). No hyphens. ≤ 63 chars.
-3. Use the column helpers from `src/core/db/columns.ts` (`id()`, `money()`, `rate()`, `qty()`, `pct()`, `enumText()`, `stdColumns()`, `docColumns()`).
+3. Use the column helpers from `src/core/db/columns.ts` (`id()`, `money()`, `rate()`, `qty()`, `pct()`, `enumText()`, `enumCheck()`, `stdColumns()`, `docColumns()`, `versionColumn()`).
+   Import `rsl` from `@/core/db/rsl-schema` and helpers from `@/core/db/columns`, never `@/core/db` (server-only).
 4. Tenant tables have `org_id` (and `store_id` if store-owned) + indexes. Enumerations use `enumText` (text + CHECK) from `as const` arrays.
 5. **Never** run `drizzle-kit push` on a shared or remote DB. Never edit an already-merged migration. Never touch objects outside schema `rsl`.
 6. New DB functions or triggers beyond spec 04 §6 require an ADR. The only routine trigger work is attaching the two approved functions.

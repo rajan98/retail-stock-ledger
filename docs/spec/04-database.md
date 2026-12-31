@@ -20,8 +20,9 @@
 
 ### 1.1 Bootstrap SQL (one-time, run by the DB owner)
 
-Phase 00 creates `db/bootstrap/00_rsl_bootstrap.sql` with this content. After that, **that file is the source of truth**.
-Replace the `<<…>>` placeholders at run time and never commit real passwords.
+[`db/bootstrap/00_rsl_bootstrap.sql`](../../db/bootstrap/00_rsl_bootstrap.sql) is the source of truth; the block below
+summarizes it. Replace the `<<…>>` placeholders at run time and never commit real passwords. Dev/test databases also
+run `db/bootstrap/dev_isolation_fixture.sql`.
 
 ```sql
 -- Run as the database owner (Supabase: role "postgres") in the SQL editor or psql.
@@ -40,6 +41,8 @@ alter default privileges for role rsl_migrator in schema rsl
 alter default privileges for role rsl_migrator in schema rsl
   grant execute on functions to rsl_app;
 
+create schema if not exists extensions;                          -- exists on Supabase, not on plain Postgres
+grant usage on schema extensions to rsl_migrator, rsl_app;
 create extension if not exists pg_trgm with schema extensions;   -- fuzzy item search (DB-wide, harmless)
 
 alter role rsl_migrator set search_path = rsl, extensions, public;
@@ -250,6 +253,10 @@ begin raise exception 'RSL: % on % is not allowed (append-only ledger)', tg_op, 
 - Tool: **drizzle-kit**. Config (`drizzle.config.ts`): `schemaFilter: ['rsl']`, `tablesFilter: ['rsl_*']`,
   `migrations: { schema: 'rsl', table: 'rsl_drizzle_migrations' }`, `out: 'db/migrations'`, credentials from `DATABASE_MIGRATOR_URL`.
 - **Never** use `drizzle-kit push` against a shared or remote DB (local throwaway DB only).
+- `pnpm db:migrate` runs our own runner (`scripts/lib/migrate.ts`), not `drizzle-kit migrate`: drizzle's migrator always
+  runs `CREATE SCHEMA`, which needs database-wide `CREATE` that `rsl_migrator` deliberately lacks. It keeps drizzle's
+  journal format and revokes journal writes from `rsl_app`.
+- Never write `CREATE SCHEMA` in a migration; `0001_rsl_schema_baseline.sql` is a no-op for that reason.
 - Table changes: edit the module's `schema.ts` → `pnpm db:generate` → review SQL → commit SQL + snapshot.
 - Approved functions and triggers: `pnpm db:generate:custom --name=<name>` → write SQL by hand (idempotent `create or replace`).
 - Migrations are forward-only. A mistake is fixed with a new migration.

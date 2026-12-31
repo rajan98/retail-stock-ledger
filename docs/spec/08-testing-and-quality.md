@@ -40,16 +40,18 @@
 → `pnpm test:e2e` (on PRs to `main`). Failing any gate blocks merging.
 
 Lint rules (ESLint flat config) include:
-- `no-restricted-imports`: block `@supabase/*` and `better-auth` outside `src/core/auth/better-auth`; block deep imports into
-  other modules (only `@/modules/<m>` or `@/modules/<m>/index`); block `next/*` inside `service.ts`/`queries.ts`.
+- `no-restricted-imports`: block `@supabase/*` everywhere and `better-auth` outside `src/core/auth/better-auth`; block
+  deep or relative imports into other modules (only `@/modules/<m>`, except `schema.ts` → `schema.ts`); `core` never
+  imports modules (except the schema barrel); no `next/*` in `service*`/`queries*`.
 - Ban `Number(` / `parseFloat(` on money fields via a custom rule or a code-review checklist item (review agent).
 - `@typescript-eslint/no-explicit-any`: error.
 
 ## 5. Test data
 - Factories in `tests/factories/` (one per entity) built on the services, not on raw inserts, so invariants hold.
 - Integration tests truncate `rsl` tables between files (`TRUNCATE … RESTART IDENTITY CASCADE` limited to schema `rsl`).
-- `truncateRsl()` runs only against `*_TEST` URLs when `APP_ENV=local` or in CI, and refuses a URL equal to `DATABASE_URL`
-  unless `RSL_ALLOW_SHARED_TEST_DB=true` (one dev/test project). **Never** point tests at staging or production.
+- `truncateRsl()` and the integration setup run only with `APP_ENV=local` or in CI, never for staging or production.
+  They refuse a test database that is the same database as `DATABASE_URL`/`DATABASE_MIGRATOR_URL` (compared by project
+  and database, not URL text) unless `RSL_ALLOW_SHARED_TEST_DB=true` (one dev/test project).
 - One test run at a time per database: integration files run serially, and parallel subagents do not run them.
 - Never use real client data in tests or seeds.
 

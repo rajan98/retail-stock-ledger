@@ -1,3 +1,4 @@
+import "server-only";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 
 export type Runtime = "cloudflare" | "node";
@@ -16,7 +17,10 @@ export function getPlatformBindings(): PlatformBindings {
   return getCloudflareContext().env as PlatformBindings;
 }
 
-/** Keeps background work alive after the response. `onError` receives rejections. */
+/**
+ * Keeps background work alive after the response. `onError` receives rejections.
+ * Only Workers is extended today: serverless Node hosts (Vercel) may cut the task off.
+ */
 export function waitUntil(task: Promise<unknown>, onError: (error: unknown) => void): void {
   const handled = task.catch(onError);
   if (getRuntime() === "cloudflare") getCloudflareContext().ctx.waitUntil(handled);

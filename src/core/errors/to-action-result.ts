@@ -15,7 +15,8 @@ export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: Action
 
 /** Converts any thrown value into a safe failed result. Unknown errors are logged and hidden. */
 export function toActionResult(error: unknown, context: { requestId?: string } = {}): ActionResult<never> {
-  if (error instanceof AppError) {
+  // INTERNAL errors carry operational details, so they are treated like unknown errors.
+  if (error instanceof AppError && error.code !== "INTERNAL") {
     return { ok: false, error: { code: error.code, message: error.message, details: error.details } };
   }
   if (error instanceof z.ZodError) {

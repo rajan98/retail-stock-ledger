@@ -17,6 +17,13 @@ describe("toActionResult", () => {
     });
   });
 
+  it("hides INTERNAL AppErrors too and logs them", () => {
+    const log = vi.spyOn(logger, "error").mockImplementation(() => {});
+    const result = toActionResult(new AppError("INTERNAL", "DATABASE_URL is not set", { details: { a: 1 } }));
+    expect(JSON.stringify(result)).not.toMatch(/DATABASE_URL|details/);
+    expect(log).toHaveBeenCalledOnce();
+  });
+
   it("maps ZodError to fieldErrors keyed by path", () => {
     const schema = z.object({
       name: z.string().min(2, "Too short").regex(/^\d+$/, "Digits only"),

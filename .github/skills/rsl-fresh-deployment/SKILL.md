@@ -25,7 +25,9 @@ Reference docs: [10-deployment-and-environments.md](../../../docs/spec/10-deploy
 | Storage now? | yes/no | Can stay `none` until Phase 09 |
 
 ## Step 0: Preconditions
-- The repo is at a commit whose CI is green. `pnpm i` has been run. Node LTS and pnpm are available. `wrangler login` has been done (Cloudflare).
+- The repo is at a commit whose CI is green. `pnpm i` has been run. Node ≥ 22.19 and pnpm are available. `wrangler login` has been done (Cloudflare).
+- Deploy from CI or a clean checkout without any `.env*` file except `.env.example` (they would be bundled into the Worker), on Linux or WSL.
+- Replace the placeholder Hyperdrive ids and `APP_URL` values in `wrangler.jsonc`.
 - Read `docs/plan/STATUS.md` → the features you deploy are merged.
 
 ## Step 1: Generate secrets (store them in the user's password manager)

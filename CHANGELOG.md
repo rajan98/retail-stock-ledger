@@ -10,6 +10,9 @@ Rules:
 
 ## [Unreleased]
 
+### Added
+- App foundation: Next.js skeleton, core libraries, database bootstrap and migrations, CI, Cloudflare setup, `/api/health` ([change record](docs/changes/2026-12-31-004-p00-foundation.md)).
+
 ### Docs
 - Recorded owner decisions, fixed plan dependencies and added subagent rules ([change record](docs/changes/2026-12-31-003-pre-implementation-decisions.md)).
 - Planned optional owner-only ledger views and per-store retail profiles ([change record](docs/changes/2026-12-31-002-restricted-views.md)).

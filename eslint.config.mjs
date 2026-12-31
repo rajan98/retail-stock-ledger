@@ -31,6 +31,11 @@ const onlyModuleSchemasInBarrel = {
   regex: "^(@/|\\.{1,2}/)(.*/)?modules(?!/[^/]+/schema$)($|/)",
   message: "The schema barrel may import only modules/<module>/schema files.",
 };
+// Schema files import other modules' schema.ts directly: index.ts pulls in server-only code drizzle-kit cannot load.
+const onlyModuleSchemasFromSchema = {
+  regex: `^(@/modules/|(\\.\\./)+)(${moduleNames})($|/(?!schema$))`,
+  message: "Schema files may import other modules only from @/modules/<module>/schema.",
+};
 const noNext = {
   regex: "^next($|/)",
   message: "Services and queries must not import next/*. Keep Next.js code in actions.ts or routes.",
@@ -59,6 +64,7 @@ const eslintConfig = defineConfig([
     noRelativeCrossModule,
     noNext,
   ),
+  restrict(["src/modules/*/schema.ts"], noSupabase, noBetterAuth, onlyModuleSchemasFromSchema),
   // Module tests may import anything except vendor SDKs.
   restrict(["**/__tests__/**"], noSupabase, noBetterAuth),
   restrict([`src/core/${sources}`], noSupabase, noBetterAuth, noModulesInCore),

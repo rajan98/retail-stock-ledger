@@ -15,6 +15,7 @@ just by reading its record.
 ## Index (newest first)
 | Date | Record | Summary |
 |---|---|---|
+| 2026-12-31 | [004-p00-foundation](2026-12-31-004-p00-foundation.md) | P00 app skeleton, core libraries, database plumbing, CI, Cloudflare |
 | 2026-12-31 | [003-pre-implementation-decisions](2026-12-31-003-pre-implementation-decisions.md) | Owner answers, plan fixes, subagent rules |
 | 2026-12-31 | [002-restricted-views](2026-12-31-002-restricted-views.md) | Owner access and store profiles |
 | 2026-12-31 | [001-initial-planning](2026-12-31-001-initial-planning.md) | Specification, architecture, DB design, phase plan, agent rules, skills and agents |

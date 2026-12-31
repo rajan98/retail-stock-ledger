@@ -7,7 +7,7 @@
 
 | Phase | Status | Branch / lane | Last updated | Notes |
 |---|---|---|---|---|
-| P00 Foundation | in progress | `phase/P00-foundation` | 2026-12-31 | |
+| P00 Foundation | blocked | `phase/P00-foundation` | 2026-12-31 | Code done. Waiting on owner: test database, push for CI, Cloudflare |
 | P01 Auth, tenancy, shell | not started | | | |
 | P02 Catalog | not started | | | |
 | P03 Inventory core | not started | | | |
@@ -21,12 +21,18 @@
 | P11 Hardening and go-live | not started | | | |
 
 ## Current task
-**P00 Foundation**: in progress (T01 done; T02–T04 split across parallel units, [plan §8](development-plan.md#8-parallel-subagents-inside-a-phase)).
+**P00 Foundation**: code complete. Remaining checks, in order:
+1. Database: run `pnpm db:migrate` and `pnpm test`, and check `/api/health` returns `ok: true`.
+2. Push the branch and confirm CI is green (includes `cf:build`).
+3. P00-T04 step 5: staging deploy (bootstrap, Hyperdrive, secrets, deploy, `/api/health`).
+
+Then **P01-T02** (contract step for P01).
 
 ## Prerequisites (owner actions)
 | Needed for | Action |
 |---|---|
-| P00-T03 (database tests) | Create a **separate Supabase project** for dev/test and run the [bootstrap SQL](../spec/04-database.md#11-bootstrap-sql-one-time-run-by-the-db-owner). Put the URLs in the git-ignored `.env.local` (`DATABASE_URL`, `DATABASE_MIGRATOR_URL`, `DATABASE_URL_TEST`, `DATABASE_MIGRATOR_URL_TEST`). Never paste them in chat |
+| P00-T03 (database tests) | Create a **separate Supabase project** for dev/test. In its SQL editor run [`00_rsl_bootstrap.sql`](../../db/bootstrap/00_rsl_bootstrap.sql) (replace the two passwords) and [`dev_isolation_fixture.sql`](../../db/bootstrap/dev_isolation_fixture.sql). Copy [`.env.example`](../../.env.example) to `.env.local` with `APP_ENV=local`, `DB_CONNECTION_MODE=direct`, session-pooler URLs (port 5432) and `RSL_ALLOW_SHARED_TEST_DB=true`. Never paste passwords in chat |
+| Local `cf:build` / `cf:preview` | Node ≥ 22.19 (installed: 22.14); CI or WSL recommended on Windows |
 | P00-T04 (deploy) | Cloudflare account on the Workers **Paid** plan and `wrangler login` |
 
 ## Open questions (ask the user; move to "Decisions" when answered)
@@ -51,6 +57,11 @@
 | 2026-12-31 | Barcode scanning out of scope for v1. Multiple users per store | [00-product-overview.md](../spec/00-product-overview.md) |
 
 ## Known gaps / tech debt
+- Integration tests, CI and deploy are unverified (see Current task).
+- CI has no E2E step yet (first journeys arrive in P01), and no deploy workflows or cron triggers.
+- `/api/health` is public and does not use `defineRoute()`.
+- `waitUntil()` does not extend serverless Node hosts (Vercel).
+- TanStack Table is v9: check its API when building `DataTable` (P01).
 - No self-service password reset or invitations until email is added (backlog).
 - An admin who sets an owner's password knows it and could enrol that owner's first PIN. Owners should change their password, then set the PIN ([ADR-0013](../adr/0013-admin-provisioned-accounts.md)).
 - OpenNext does not fully support Windows. If `pnpm cf:build` fails locally, run it in WSL or CI.

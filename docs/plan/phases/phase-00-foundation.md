@@ -59,15 +59,25 @@ Implement per [07-shared-code-registry.md §1](../../spec/07-shared-code-registr
    (If no Cloudflare account access is available in the session, document the exact pending steps in STATUS.md.)
 
 ## Acceptance criteria
-- [ ] Fresh clone + `.env.local` → `pnpm i` → `pnpm db:migrate` → `pnpm test` passes against the test database.
-- [ ] `pnpm build` and `pnpm cf:build` succeed. `pnpm cf:preview` serves `/api/health` with `ok: true` against the dev database.
-- [ ] CI is green on a PR.
-- [ ] Isolation test proves `rsl_app` cannot touch non-`rsl` tables.
-- [ ] AGENTS.md §7 commands are accurate. Pinned versions are recorded.
+- [ ] Fresh clone + `.env.local` → `pnpm i` → `pnpm db:migrate` → `pnpm test` passes against the test database. _(needs database)_
+- [ ] `pnpm build` and `pnpm cf:build` succeed. `pnpm cf:preview` serves `/api/health` with `ok: true` against the dev database. _(`build` passes; `cf:build` needs Node ≥ 22.19; health needs database)_
+- [ ] CI is green on a PR. _(not pushed yet)_
+- [ ] Isolation test proves `rsl_app` cannot touch non-`rsl` tables. _(written, not run)_
+- [x] AGENTS.md §7 commands are accurate. Pinned versions are recorded.
 
 ## Docs to update
 03-architecture (pinned versions, any deviation), 04-database (if bootstrap changed), 07-shared-code-registry (status → done),
 10-deployment (any real-world deployment details), STATUS, change record(s), CHANGELOG.
 
 ## Handoff notes
-_(filled by the implementer at the end of the phase)_
+**Built:** see the [change record](../../changes/2026-12-31-004-p00-foundation.md). Staging deploy (T04 step 5) is pending.
+
+**P01 must know:**
+- `getDb()` once per request; pass it as `ctx.db` (`defineAction`/`defineRoute` should create it).
+- Schema files import `@/core/db/rsl-schema` and `@/core/db/columns`, not `@/core/db`. Re-export each in `src/core/db/schema.ts`.
+- `created_by`/`updated_by` and document `*_by` columns are plain `uuid`; add the `rsl_users` foreign keys in a custom migration.
+- Each new table with `updated_at` needs its trigger (custom migration). Add the integration test that asserts this.
+- Rethrow Next `redirect()`/`notFound()` errors before `toActionResult`.
+- `D()` rejects fractional JS numbers; forms and validators pass money and quantity as strings.
+- Scripts that import `server-only` code run with `tsx --conditions=react-server`.
+- shadcn uses `field` (no `form` component). Add `entry_visibility` column helper with the first table that needs it.
