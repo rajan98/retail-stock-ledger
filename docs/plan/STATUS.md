@@ -7,9 +7,9 @@
 
 | Phase | Status | Branch / lane | Last updated | Notes |
 |---|---|---|---|---|
-| P00 Foundation | done | `phase/P00-foundation` | 2026-12-31 | Database verified. Owner ran `revoke create on schema public from public` |
-| P01 Auth, tenancy, shell | done | `phase/P01-auth-tenancy` | 2026-12-31 | Owner continued to P02. Not yet merged to `main` |
-| P02 Catalog | in review | `phase/P02-catalog` | 2026-12-31 | All tasks built; review findings fixed. 365 unit, component and integration tests and 11 E2E journeys pass; typecheck, lint, build pass |
+| P00 Foundation | done | `phase/P00-foundation` | 2026-12-31 | Database verified. Owner ran `revoke create on schema public from public`. Merged to `main` |
+| P01 Auth, tenancy, shell | done | `phase/P01-auth-tenancy` | 2026-12-31 | Merged to `main` with P02 |
+| P02 Catalog | done | `phase/P02-catalog` | 2026-12-31 | Review findings fixed. 365 unit, component and integration tests and 11 E2E journeys pass. Merged to `main` |
 | P03 Inventory core | not started | | | |
 | P04 Parties and ledger | not started | | | |
 | P05 Purchasing | not started | | | |
@@ -21,9 +21,8 @@
 | P11 Hardening and go-live | not started | | | |
 
 ## Current task
-**P02** on branch `phase/P02-catalog` (branched from P01) awaits the owner's review and PR to `main`. Next:
-**P03 Inventory core**, starting from the [P02 handoff notes](phases/phase-02-catalog.md#handoff-notes). Lane B may run
-P09-T01..T03 in parallel.
+**P03 Inventory core** on branch `phase/P03-inventory-core`, starting from the
+[P02 handoff notes](phases/phase-02-catalog.md#handoff-notes). Lane B may run P09-T01..T03 in parallel.
 
 ## Prerequisites (owner actions)
 Done on 2026-12-31: bootstrap SQL, `.env.local`, `revoke create on schema public from public`, migrations
