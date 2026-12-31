@@ -1,21 +1,13 @@
 // Journeys 1 and 2 of docs/spec/08-testing-and-quality.md §3, and switching stores across organizations.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { SUPER_ADMIN } from "./env";
+import { signIn } from "./helpers";
 
 const OWNER = { email: "owner@e2e.test", password: "owner-e2e-password" };
 const OWNER_NEW_PASSWORD = "owner-e2e-password-2";
 const CASHIER = { email: "cashier@e2e.test", password: "cashier-e2e-password" };
 const ORG = "purnima-e2e";
 const SECOND_ORG = "sharma-e2e";
-
-async function signIn(page: Page, user: { email: string; password: string }) {
-  await page.context().clearCookies();
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).not.toHaveURL(/\/login/);
-}
 
 test.describe.configure({ mode: "serial" });
 
