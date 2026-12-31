@@ -104,7 +104,9 @@ draft ──post──▶ posted ──cancel──▶ cancelled
   - On **outward** (sale, purchase return, negative adjustment): `unit_cost = current avg`. Avg is unchanged.
   - **Sale return** inward uses the **original sale line's `unit_cost_snapshot`**, not the current avg.
   - **Purchase return** outward uses the original bill line's landed unit cost when it is linked. Otherwise it uses the current avg.
-  - **Reversal** of a document writes mirror movements with the original unit costs. Avg is recomputed with the same formula.
+  - **Reversal** of a document writes mirror movements with the original unit costs. Avg is recomputed with the same
+    formula. Reversing an inward keeps the current avg when no stock remains, or when removing the original cost would
+    make it negative.
 - **Landed unit cost** of a purchase line = (line taxable value after line discount + share of bill-level charges −
   share of bill-level discount, allocated by taxable value) ÷ base qty. **If the store is not a regular GST dealer**
   (composition/unregistered), the non-claimable GST is **added** to the landed cost.
@@ -144,11 +146,15 @@ draft ──post──▶ posted ──cancel──▶ cancelled
   has no state; otherwise `inter` (IGST).
 - **Line computation** (all with Decimal, rounding HALF-UP to 2 decimals at the line level):
   - exclusive price: `gross = qty × rate`. `discount = gross × disc% + disc_amount`. `taxable = gross − discount`.
-  - inclusive price: `gross_incl = qty × rate`. `net_incl = gross_incl − discount`. `taxable = net_incl / (1 + gst/100)`.
-  - `tax = taxable × gst/100`. Intra: `cgst = round(tax/2)`, `sgst = tax − cgst`. Inter: `igst = tax`.
+    `tax = taxable × gst/100`.
+  - inclusive price: `gross_incl = qty × rate`. `net_incl = gross_incl − discount`. `taxable = net_incl / (1 + gst/100)`,
+    rounded, and `tax = net_incl − taxable`, so the line total is exactly the price (₹100 at 18% stays ₹100.00).
+  - Intra: `cgst = round(tax/2)`, `sgst = tax − cgst`. Inter: `igst = tax`.
   - `line_total = taxable + tax`.
-- **Document totals** = sums of lines + `other_charges` (taxable at a chosen rate or non-taxable, per charge type)
-  − bill-level discount (allocated to lines proportionally before tax for purchases) + `round_off`.
+- **Document totals** = sums of lines + `other_charges` (amounts before GST, taxable at a chosen rate or non-taxable, per
+  charge type) − bill-level discount + `round_off`. The bill-level discount is in the same price basis as the rates and is
+  allocated to lines by value before tax (`allocateBillLevelAmounts`: shares round down, the remainder goes to the last
+  line with a value).
 - **Round-off**: sales round to the nearest ₹1 by default (store setting `sales.round_off`). Purchases take the round-off
   as entered from the supplier bill.
 - **GST is optional per store.** The registration type is chosen when the store is created. `regular` and `composition`
@@ -165,8 +171,8 @@ draft ──post──▶ posted ──cancel──▶ cancelled
 - Per **store × doc type × financial year**, stored in `rsl_document_sequences`, incremented with `SELECT … FOR UPDATE`
   inside the posting transaction (gap-free for posted docs. Cancelled docs keep their numbers).
 - Format: `{store.doc_prefix}/{doc_prefix}/{FY}/{seq padded to 5}` e.g. `PH/PB/26-27/00042`. A GST invoice number
-  must be ≤ 16 characters, so the default sale format is `{prefix}{FY2}{seq}` (e.g. `PH2627-00042`).
-  The formats are configurable per store.
+  must be ≤ 16 characters, so the default sale format is `{prefix}{fy2}-{seq5}` (e.g. `PH2627-00042`).
+  The sale format is configurable per store and must contain a sequence and the year.
 - The compact format applies only to `sale`. `daily_summary` and all other types use the general format, so numbers
   never collide within `rsl_sales`.
 - FY = 1 April – 31 March, label `2026-27`, computed from the document's business date.

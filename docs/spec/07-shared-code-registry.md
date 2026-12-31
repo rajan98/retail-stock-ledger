@@ -53,13 +53,13 @@
 | `recordAudit(db, actor, event)` | `src/core/audit/record.ts` | Write an audit row; redacts secret keys | all services | 01 | done |
 | `ORG_ROLES`, `ORG_STATUSES`, `GST_REGISTRATION_TYPES`, `STORE_CODE_PATTERN`, `ORG_SLUG_PATTERN`, `ORG_PAGE_SEGMENTS` | `src/core/tenancy/types.ts` | Tenancy enumerations (client-safe) | schema, validators, UI | 01 | done |
 | `ENTRY_VIEWS`, `UNLOCKED_VIEWS`, `LEDGER_UNLOCK_PURPOSES` | `src/core/auth/types.ts` | Restricted-view enumerations | ledger access, UI | 01 | done |
-| `stripCostFields(ctx, rows)` | `src/core/auth/cost-visibility.ts` | Remove cost and profit fields without `cost.view` | queries returning cost | 03 | planned |
-| `nextDocumentNumber(tx, ctx, docType, date)` | `src/core/numbering/` | Gap-free per store/doc/FY number | every posting | 03 | planned |
-| `assertDateOpen(tx, storeId, date)` | `src/core/period-lock/` | Block posting or cancelling on closed days | every post/cancel | 03 | planned |
-| `assertDocDateAllowed(ctx, date)` | `src/core/period-lock/` | Future and backdate validation | every document | 03 | planned |
-| `computeLine()`, `computeDocumentTotals()`, `resolveTaxMode()`, `splitGst()`, `inclusiveToTaxable()` | `src/core/tax/gst.ts` | **The only GST/total calculator** (server + client) | purchase, sale, returns, POS UI | 03 | planned |
-| `allocateBillLevelAmounts()` | `src/core/tax/allocation.ts` | Spread bill discount and charges across lines (landed cost) | purchasing | 05 | planned |
-| `assertTransition(doc, from, to)` | `src/core/documents/lifecycle.ts` | Document status guard | all document services | 03 | planned |
+| `stripCostFields(ctx, rows, fields)` | `src/core/auth/cost-visibility.ts` | Null cost and profit fields without `cost.view` | queries returning cost | 03 | done |
+| `nextDocumentNumber(tx, ctx, docType, date)`, `formatDocumentNumber()` (`format.ts`, client-safe) | `src/core/numbering/` | Gap-free per store/doc/FY number | every posting | 03 | done |
+| `assertDateOpen(tx, ctx, date)` | `src/core/period-lock/` | Block posting or cancelling on closed days (locks the day row, creating an open one if missing) | every post/cancel | 03 | done |
+| `assertDocDateAllowed(ctx, date)` | `src/core/period-lock/` | Future and backdate validation | every document | 03 | done |
+| `computeLine()`, `computeDocumentTotals()`, `resolveTaxMode()`, `splitGst()`, `inclusiveToTaxable()`, `taxableToInclusive()` | `src/core/tax/gst.ts` | **The only GST/total calculator** (server + client) | purchase, sale, returns, POS UI | 03 | done |
+| `allocateBillLevelAmounts()` | `src/core/tax/allocation.ts` | Spread bill discount and charges across lines (landed cost) | tax engine, purchasing | 03 | done |
+| `assertTransition(from, to, label)`, `entryClassFor(ctx)`, `DOC_TYPES`, `DOC_PREFIXES`, `DOC_TYPE_LABELS` | `src/core/documents/` | Document status guard, visibility class of new documents, document kinds | all document services | 03 | done |
 | `StorageAdapter`, `getStorage()` | `src/core/storage/` | Object storage | media | 09 | planned |
 
 ## 2. Module public APIs (import only via `src/modules/<m>/index.ts`)
@@ -84,13 +84,14 @@
 | `resolveItemByAlias(ctx, text, {supplierId})`, `addAlias(ctx, input)` | catalog | Best match + candidates; learn a supplier name (accepts a `Tx`) | purchasing, import | 02 | done |
 | `recordPriceChange(tx, ctx, change)` | catalog | **The only** price writer: append history and update the current value | catalog, purchasing | 02 | done |
 | `getStoreItemPricing(ctx, itemId)` | catalog | Selling price, MRP, GST and tax-inclusive flag of one item (add a batch form in P06) | sales | 02 | done |
-| `recordStockMovements(tx, ctx, movements[])` | inventory | **The only writer** of stock movements and balances (locks, WAC, negative policy) | purchasing, sales, inventory | 03 | planned |
-| `reverseStockForDocument(tx, ctx, docType, docId)` | inventory | Mirror movements on cancel | all cancels | 03 | planned |
-| `getStockOnHand(ctx, itemIds)` | inventory | Current qty and avg | POS, purchase, reports | 03 | planned |
+| `recordStockMovements(tx, ctx, movements, options)` | inventory | **The only writer** of stock movements and balances (locks, WAC, negative policy) | purchasing, sales, inventory | 03 | done |
+| `reverseStockForDocument(tx, ctx, docType, docId)` | inventory | Mirror movements on cancel | all cancels | 03 | done |
+| `getStockOnHand(ctx, itemIds)` | inventory | Current qty and avg (blended: hide avg for `findItemsWithHiddenMovements` in partial views) | POS, purchase, reports | 03 | done |
+| `listItemMovements`, `listDocumentMovements`, `findItemsWithHiddenMovements` | inventory | Movements within the entry view | stock card, document ledger tabs | 03 | done |
 | `searchItemsWithStock(ctx, q, opts)` | inventory | `searchItems` + stock on hand (current store only) | ItemCombobox after P03 | 03 | planned |
 | `updatePreferences(ctx, input)` | catalog (`service/preferences.ts`) | `updateSettings` plus catalog reindex when alias noise words change | preferences page | 02 | done |
 | `lockBaseUnits(tx, ctx, itemIds)` | catalog | Mark items whose base unit can no longer change | inventory ledger | 02 | done |
-| `reconcileBalances(ctx, storeId)` | inventory | Rebuild balances from movements | script, admin | 03 | planned |
+| `reconcileBalances(ctx, storeId, { apply })` | inventory | Rebuild balances from movements (`pnpm rsl:reconcile-stock`) | script, admin | 03 | done |
 | `postPartyLedger(tx, ctx, entries[])` | parties | **The only writer** of party ledger entries | purchasing, sales, parties | 04 | planned |
 | `reversePartyLedgerForDocument(tx, ctx, docType, docId)` | parties | Mirror entries on cancel | all cancels | 04 | planned |
 | `allocateSettlement(tx, ctx, { source, targets | 'fifo' })` | parties | Create settlements + update the target's paid/balance/status | supplier payments, credit notes, returns, receipts, sale payments | 04 | planned |

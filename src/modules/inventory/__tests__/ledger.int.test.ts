@@ -150,6 +150,12 @@ describe("recordStockMovements", () => {
     expect((await balance(item))!.qtyOnHand).toBe("2.000");
   });
 
+  it("takes only whole quantities for units without decimals", async () => {
+    const item = await newItem();
+    await expect(record([buy(item, "1.5", "10")])).rejects.toMatchObject({ code: "VALIDATION" });
+    expect(await movementCount(item)).toBe(0);
+  });
+
   it("skips items whose stock is not tracked and locks the base unit of the others", async () => {
     const service = await newItem(ctx, { trackStock: false });
     const item = await newItem();
@@ -179,11 +185,11 @@ describe("negative stock policy", () => {
     const item = await newItem();
     await record([buy(item, "2", "10")]);
     // Repeated lines of one item are added up.
-    const error = await record([sell(item, "1.5"), sell(item, "1")], { confirmNegative: true }).catch((e) => e);
+    const error = await record([sell(item, "2"), sell(item, "1")], { confirmNegative: true }).catch((e) => e);
     expect(error).toBeInstanceOf(AppError);
     expect(error).toMatchObject({
       code: "INSUFFICIENT_STOCK",
-      details: { canConfirm: false, items: [{ itemId: item, available: "2", requested: "2.5" }] },
+      details: { canConfirm: false, items: [{ itemId: item, available: "2", requested: "3" }] },
     });
     expect(await movementCount(item)).toBe(1);
     await record([sell(item, "2")]);

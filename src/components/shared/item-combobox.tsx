@@ -4,6 +4,7 @@
 import { ChevronsUpDownIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { MoneyText } from "@/components/shared/money-text";
+import { QtyText } from "@/components/shared/qty-text";
 import { Button } from "@/components/ui/button";
 import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -142,6 +143,13 @@ export function ItemCombobox({
                   <span className="truncate text-xs text-muted-foreground">
                     {item.sku}
                     {item.matchedAlias ? ` · also "${item.matchedAlias}"` : ""}
+                    {typeof item.onHand === "string" ? (
+                      <>
+                        {" · "}
+                        <QtyText value={item.onHand} unitCode={item.baseUnitCode} />
+                        {" in stock"}
+                      </>
+                    ) : null}
                   </span>
                 </span>
                 <MoneyText value={item.sellingPrice} className="shrink-0 text-right" />

@@ -3,7 +3,7 @@ import "server-only";
 import { and, asc, desc, eq, gt, inArray, isNull, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { EntryVisibility, Tx } from "@/core/db";
-import { items } from "@/core/db/schema";
+import { items, units } from "@/core/db/schema";
 import { scopeOrg, scopeStore } from "@/core/db/scope";
 import type { DocType } from "@/core/documents/types";
 import { AppError } from "@/core/errors";
@@ -257,6 +257,10 @@ async function writeEntries(
   return written.sort((a, b) => a.seq - b.seq);
 }
 
+/** For items counted in units that do not allow decimals (pieces, bags). */
+export const wholeQuantityError = (item: { name: string; unitCode: string }) =>
+  new AppError("VALIDATION", `${item.name} is counted in whole ${item.unitCode}. Enter a whole number.`);
+
 /**
  * Writes stock movements of one document in the given order (WAC, balances, negative stock policy). Items with
  * `trackStock` off are skipped. The only way to change stock; call it inside the document's transaction.
@@ -271,18 +275,27 @@ export async function recordStockMovements(
   if (movements.length === 0) return [];
   const itemIds = [...new Set(movements.map((m) => m.itemId.toLowerCase()))];
   const found = await tx
-    .select({ id: items.id, trackStock: items.trackStock })
+    .select({
+      id: items.id,
+      name: items.name,
+      trackStock: items.trackStock,
+      unitCode: units.code,
+      allowsDecimal: units.allowsDecimal,
+    })
     .from(items)
+    .innerJoin(units, eq(units.id, items.baseUnitId))
     .where(and(scopeOrg(items, ctx), inArray(items.id, itemIds)));
   if (found.length !== itemIds.length) throw new AppError("NOT_FOUND", "Item not found.");
-  const tracked = new Set(found.filter((item) => item.trackStock).map((item) => item.id));
+  const tracked = new Map(found.filter((item) => item.trackStock).map((item) => [item.id, item]));
 
   const entries: Entry[] = [];
   for (const movement of movements) {
     const itemId = movement.itemId.toLowerCase();
-    if (!tracked.has(itemId)) continue;
+    const item = tracked.get(itemId);
+    if (!item) continue;
     const qty = D(movement.qty).toDecimalPlaces(3);
     if (!qty.gt(0)) throw new AppError("VALIDATION", "The quantity must be more than 0.");
+    if (!item.allowsDecimal && !qty.isInteger()) throw wholeQuantityError(item);
     const unitCost = movement.unitCost ? D(movement.unitCost).toDecimalPlaces(6) : null;
     if (unitCost?.lt(0)) throw new AppError("VALIDATION", "The cost cannot be negative.");
     entries.push({

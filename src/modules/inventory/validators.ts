@@ -54,8 +54,12 @@ export const adjustmentPostSchema = z.object({ ...docRef, confirmNegative: z.boo
 export const adjustmentCancelSchema = z.object({
   ...docRef,
   reason: z.string().trim().min(1, "Enter a reason").max(200),
+  /** The reversal may go below zero (negative stock policy `warn`). */
+  confirmNegative: z.boolean().optional(),
 });
 export const adjustmentDeleteSchema = z.object(docRef);
+/** Units a document line of one item can be entered in. */
+export const itemUnitsSchema = z.object({ itemId: z.uuid() });
 
 // ── Physical counts ──────────────────────────────────────────────────────────
 
@@ -93,5 +97,7 @@ export const countPostSchema = z.object({ ...docRef, confirmNegative: z.boolean(
 export const countCancelSchema = z.object({
   ...docRef,
   reason: z.string().trim().min(1, "Enter a reason").max(200),
+  /** The reversal may go below zero (negative stock policy `warn`). */
+  confirmNegative: z.boolean().optional(),
 });
 export const countDeleteSchema = z.object(docRef);

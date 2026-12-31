@@ -6,6 +6,7 @@ import { ActionConfirmDialog } from "@/components/shared/action-confirm-dialog";
 import { createDataTableColumnHelper, DataTable, type DataTableFilter } from "@/components/shared/data-table";
 import { EmptyState } from "@/components/shared/empty-state";
 import { MoneyText } from "@/components/shared/money-text";
+import { QtyText } from "@/components/shared/qty-text";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import type { ActionResult } from "@/core/errors";
@@ -24,6 +25,8 @@ export type ItemsTableProps = {
   columns: CatalogColumn[];
   labels: Record<CatalogColumn, string>;
   filters: DataTableFilter[];
+  /** Stock on hand by item id (base unit); adds the "On hand" column. */
+  onHand?: Record<string, string>;
   /** Present when the user may write the catalog. */
   onSetActive?: (values: { id: string; isActive: boolean }) => Promise<ActionResult<unknown>>;
 };
@@ -68,6 +71,7 @@ export function ItemsTable({
   columns: visible,
   labels,
   filters,
+  onHand,
   onSetActive,
 }: ItemsTableProps) {
   const [target, setTarget] = useState<ItemListRow | null>(null);
@@ -88,6 +92,16 @@ export function ItemsTable({
         ...[...visible, ...CATALOG_COLUMNS.filter((id) => !visible.includes(id))].map((id) =>
           profileColumn(id, labels[id]),
         ),
+        ...(onHand
+          ? [
+              column.accessor((row) => onHand[row.id] ?? null, {
+                id: "onHand",
+                header: "On hand",
+                meta: { align: "right" },
+                cell: ({ row }) => <QtyText value={onHand[row.original.id]} unitCode={row.original.baseUnitCode} />,
+              }),
+            ]
+          : []),
         column.accessor((row) => row.sellingPrice, {
           id: "price",
           header: "Selling price",
@@ -100,7 +114,7 @@ export function ItemsTable({
           cell: ({ row }) => <StatusBadge status={row.original.isActive ? "active" : "inactive"} />,
         }),
       ]),
-    [itemsPath, visible, labels],
+    [itemsPath, visible, labels, onHand],
   );
 
   return (
