@@ -35,6 +35,8 @@ system seed. To try the app locally:
 1. Final production domain name. Does not block work: `NEXT_PUBLIC_SITE_URL` is configuration.
 2. Credit note numbers such as `PH/CN/26-27/00001` are 17 characters; GST allows 16. Shorten the format before P06?
    (Suggested: the compact invoice style, e.g. `PHC2627-00001`.)
+3. Cashiers have `customer.write`, so they can turn on customer credit with no limit. Should only owners, admins and
+   managers be able to grant credit?
 
 ## Decisions log (short; details in ADRs or change records)
 | Date | Decision | Where |

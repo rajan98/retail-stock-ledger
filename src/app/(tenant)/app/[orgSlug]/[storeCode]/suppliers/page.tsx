@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { hasPermission } from "@/core/auth/permissions";
 import { getRequestContext } from "@/core/context";
-import { SuppliersScreen } from "@/modules/parties";
+import { getPartyFigures, SuppliersScreen } from "@/modules/parties";
 
 export default async function SuppliersPage({
   params,
@@ -13,5 +13,11 @@ export default async function SuppliersPage({
   const { orgSlug, storeCode } = await params;
   const context = await getRequestContext(orgSlug, storeCode);
   if (!hasPermission(context, "party.read")) notFound();
-  return <SuppliersScreen context={context} searchParams={await searchParams} />;
+  return (
+    <SuppliersScreen
+      context={context}
+      searchParams={await searchParams}
+      figures={(ids) => getPartyFigures(context, "supplier", ids)}
+    />
+  );
 }

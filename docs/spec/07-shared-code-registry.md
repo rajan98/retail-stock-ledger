@@ -93,12 +93,12 @@
 | `updatePreferences(ctx, input)` | catalog (`service/preferences.ts`) | `updateSettings` plus catalog reindex when alias noise words change | preferences page | 02 | done |
 | `lockBaseUnits(tx, ctx, itemIds)` | catalog | Mark items whose base unit can no longer change | inventory ledger | 02 | done |
 | `reconcileBalances(ctx, storeId, { apply })` | inventory | Rebuild balances from movements (`pnpm rsl:reconcile-stock`) | script, admin | 03 | done |
-| `postPartyLedger(tx, ctx, entries[])` | parties | **The only writer** of party ledger entries | purchasing, sales, parties | 04 | planned |
-| `reversePartyLedgerForDocument(tx, ctx, docType, docId)` | parties | Mirror entries on cancel | all cancels | 04 | planned |
-| `allocateSettlement(tx, ctx, { source, targets | 'fifo' })` | parties | Create settlements + update the target's paid/balance/status | supplier payments, credit notes, returns, receipts, sale payments | 04 | planned |
-| `voidSettlementsForSource(tx, ctx, sourceType, sourceId)` | parties | Undo allocations on cancel | all cancels | 04 | planned |
+| `postPartyLedger(tx, ctx, entries, options)` | parties | **The only writer** of party ledger entries | purchasing, sales, parties | 04 | done |
+| `reversePartyLedgerForDocument(tx, ctx, docType, docId)` | parties | Mirror entries on cancel | all cancels | 04 | done |
+| `allocateSettlement(tx, ctx, input)`, `listOpenTargets`, `lockSettlementSource`, `hasActiveSettlements`, `paymentStatusFor`, `SETTLEMENT_TARGETS` | parties | Create settlements + update the target's paid/balance/status; open targets FIFO | supplier payments, credit notes, returns, receipts, sale payments | 04 | done |
+| `voidSettlementsForSource(tx, ctx, sourceType, sourceId)` | parties | Undo allocations on cancel | all cancels | 04 | done |
 | `getPartyBalance(ctx, partyType, partyId, storeId?)`, `getAging(ctx, partyType, …)` | parties | Balances and aging buckets | party pages, dashboards, reports | 04 | planned |
-| `getWalkInCustomer(ctx)` | parties | The org's system walk-in customer | sales | 04 | planned |
+| `getWalkInCustomer(ctx)` | parties | The org's system walk-in customer | sales | 04 | done |
 | `postPurchaseBill`, `cancelPurchaseBill` … | purchasing | Purchase lifecycle | actions, import | 05 | planned |
 | `postSale`, `cancelSale`, `createShareLink` … | sales | Sale lifecycle | actions | 06 | planned |
 | `getDayCashSummary(ctx, date)` | cash | Expected cash computation | day closing, dashboard | 07 | planned |
@@ -127,12 +127,16 @@
 | `MoneyInput`, `QtyInput`, `RateInput`, `PercentInput`, `DateInput` | `src/components/shared/form/decimal-inputs.tsx` | Decimal-safe inputs (string values) | 02 | done |
 | `ItemCombobox` | `src/components/shared/item-combobox.tsx` | Fuzzy item search with price (stock from P03), keyboard-first; search function passed as a prop | 02 | done |
 | `OptionSelect` | `src/components/shared/form/option-select.tsx` | Full-width select over `{ value, label }` with an optional "none" entry | 02 | done |
-| `SupplierCombobox`, `CustomerCombobox` (with quick-add) | `src/components/shared/party-combobox.tsx` | Party pickers | 04 | planned |
+| `SupplierCombobox`, `CustomerCombobox` (with quick-add) | `src/components/shared/party-combobox.tsx` | Party pickers | 04 | done |
+| `SearchCombobox` | `src/components/shared/search-combobox.tsx` | Debounced, keyboard-first search popover behind the item and party pickers | 04 | done |
+| `CheckboxField` | `src/components/shared/form/checkbox-field.tsx` | Labelled checkbox form field | 04 | done |
+| `GSTIN_PATTERN`, `requiredText()`, `optionalText()`, `optionalMatching()`, `optionalGstin`, `optionalPhone`, `optionalEmail`, `optionalId`, `businessDate`, `isZeroText()` | `src/core/validation/fields.ts` | Shared input field rules | 04 | done |
 | `DocumentLinesEditor`, `lineColumns` | `src/components/shared/document/lines-editor.tsx` | **One** line grid for all documents, configured by a column set | 03 | done |
 | `DocumentTotalsPanel` | `src/components/shared/document/totals-panel.tsx` | Totals + GST breakup + round-off (uses `computeDocumentTotals`) | 03 | done |
 | `DocumentActionsBar`, `DocumentStatusHeader`, `LedgerEffectsTab`, `AuditTab` (data: `core/audit/queries.ts#listEntityAudit`) | `src/components/shared/document/` | Document view chrome | 03 | done |
-| `PaymentSplitInput` | `src/components/shared/payment-split-input.tsx` | Multi-mode payments (sales, receipts, supplier payments) | 04 | planned |
-| `AllocationGrid` | `src/components/shared/allocation-grid.tsx` | Allocate an amount to open bills or sales (FIFO autofill) | 04 | planned |
+| `PaymentSplitInput` | `src/components/shared/payment-split-input.tsx` | Multi-mode payments (sales, receipts, supplier payments) | 04 | done |
+| `AllocationGrid` | `src/components/shared/allocation-grid.tsx` | Allocate an amount to open bills or sales (FIFO autofill) | 04 | done |
+| `paymentSummary()`, `allocationSummary()`, `positiveAllocations()`, `autoAllocate()`, `newPaymentRow()` | `src/components/shared/money-split.ts` | Client-safe math behind the two inputs; forms check `valid` before submit | 04 | done |
 | `DateRangePicker` (presets: today, yesterday, this week, month, FY) | `src/components/shared/date-range-picker.tsx` | Filters | 03 | done |
 | `ExportButton` | `src/components/shared/export-button.tsx` | CSV/XLSX export of the current table query | 08 | planned |
 | `KpiCard`, `ChartCard`, `TrendChart`, `BarList` | `src/components/shared/charts/` | Dashboards | 08 | planned |
