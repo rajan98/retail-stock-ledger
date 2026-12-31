@@ -64,6 +64,20 @@
       "when": 1798735418665,
       "tag": "0008_rsl_catalog_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798738980631,
+      "tag": "0009_rsl_inventory",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798738984544,
+      "tag": "0010_rsl_inventory_triggers",
+      "breakpoints": true
     }
   ]
 }
