@@ -1,0 +1,9 @@
+// Enumerations shared by auth schema, services and UI. Client-safe.
+export const PLATFORM_ROLES = ["super_admin"] as const;
+export type PlatformRole = (typeof PLATFORM_ROLES)[number];
+
+export const USER_STATUSES = ["active", "disabled"] as const;
+export type UserStatus = (typeof USER_STATUSES)[number];
+
+export const LEDGER_UNLOCK_PURPOSES = ["views", "complete_export", "day_reconciliation"] as const;
+export type LedgerUnlockPurpose = (typeof LEDGER_UNLOCK_PURPOSES)[number];

@@ -1,5 +1,4 @@
 // Test database access for integration tests, with the safety guard of docs/spec/08-testing-and-quality.md §5.
-import { config } from "dotenv";
 import postgres from "postgres";
 
 export type TestDbConfig = {
@@ -8,6 +7,8 @@ export type TestDbConfig = {
   /** Role rsl_migrator: migrations, probes and truncation. */
   migratorUrl: string;
 };
+
+type Env = Record<string, string | undefined>;
 
 /**
  * Identifies the database behind a URL regardless of role and pooler: the Supabase project ref
@@ -28,29 +29,21 @@ function databaseKey(name: string, url: string): string {
   return `${server}${parsed.pathname}`;
 }
 
-/** Loads .env.local and returns the test database URLs, or throws if using them would be unsafe. */
-export function getTestDbConfig(): TestDbConfig {
-  config({ path: ".env.local", quiet: true });
-  const env = process.env;
+/** An explicitly configured test database, or null to use the embedded one. Throws if using it would be unsafe. */
+export function readExternalTestDb(env: Env): TestDbConfig | null {
+  const appUrl = env.DATABASE_URL_TEST;
+  const migratorUrl = env.DIRECT_DATABASE_URL_TEST;
+  if (!appUrl && !migratorUrl) return null;
+  if (!appUrl || !migratorUrl) {
+    throw new Error("Set both DATABASE_URL_TEST (role rsl_app) and DIRECT_DATABASE_URL_TEST (role rsl_migrator)");
+  }
 
   const inCi = Boolean(env.CI) && env.CI !== "false";
   if (env.APP_ENV === "staging" || env.APP_ENV === "production" || (env.APP_ENV !== "local" && !inCi)) {
     throw new Error("Integration tests run only with APP_ENV=local or in CI (they TRUNCATE tables)");
   }
 
-  // With one shared database (RSL_ALLOW_SHARED_TEST_DB=true) the app URLs double as test URLs.
-  const sharedAllowed = env.RSL_ALLOW_SHARED_TEST_DB === "true";
-  const appUrl = env.DATABASE_URL_TEST || (sharedAllowed ? env.DATABASE_URL : undefined);
-  const migratorUrl = env.DIRECT_DATABASE_URL_TEST || (sharedAllowed ? env.DIRECT_DATABASE_URL : undefined);
-  if (!appUrl || !migratorUrl) {
-    throw new Error(
-      "Integration tests need DATABASE_URL_TEST (role rsl_app) and DIRECT_DATABASE_URL_TEST (role rsl_migrator), " +
-        "or RSL_ALLOW_SHARED_TEST_DB=true to use DATABASE_URL and DIRECT_DATABASE_URL. " +
-        "See .env.example. Unit tests only: pnpm test --project unit",
-    );
-  }
-
-  if (!sharedAllowed) {
+  if (env.RSL_ALLOW_SHARED_TEST_DB !== "true") {
     const inUse = (["DATABASE_URL", "DIRECT_DATABASE_URL"] as const).flatMap((name) => {
       const url = env[name];
       return url ? [databaseKey(name, url)] : [];
@@ -61,11 +54,19 @@ export function getTestDbConfig(): TestDbConfig {
     if (shared) {
       throw new Error(
         "The test database is the same as DATABASE_URL / DIRECT_DATABASE_URL and its tables would be TRUNCATED. " +
-          "Use a separate database, or set RSL_ALLOW_SHARED_TEST_DB=true.",
+          "Unset DATABASE_URL_TEST to use the embedded database, or set RSL_ALLOW_SHARED_TEST_DB=true.",
       );
     }
   }
 
+  return { appUrl, migratorUrl };
+}
+
+/** The test database of this run (set by tests/integration/setup-env.ts). */
+export function getTestDbConfig(): TestDbConfig {
+  const appUrl = process.env.DATABASE_URL_TEST;
+  const migratorUrl = process.env.DIRECT_DATABASE_URL_TEST;
+  if (!appUrl || !migratorUrl) throw new Error("getTestDbConfig() is only available inside integration tests");
   return { appUrl, migratorUrl };
 }
 
