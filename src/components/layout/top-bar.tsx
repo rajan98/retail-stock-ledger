@@ -1,6 +1,7 @@
 import { SearchIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AccessibleOrg } from "@/core/context";
+import { LedgerViewSwitcher } from "./ledger-view-switcher";
 import { MobileMenuButton } from "./mobile-nav";
 import { StoreSwitcher } from "./store-switcher";
 import { UserMenu, type UserMenuProps } from "./user-menu";
@@ -11,6 +12,7 @@ export function TopBar({ orgs, user }: { orgs: AccessibleOrg[]; user: UserMenuPr
       <MobileMenuButton />
       <span className="hidden font-semibold md:inline">RSL</span>
       <StoreSwitcher orgs={orgs} />
+      <LedgerViewSwitcher />
       {/* Global search arrives in a later phase. */}
       <Button variant="outline" disabled className="ml-2 hidden w-full max-w-sm justify-start lg:flex">
         <SearchIcon />

@@ -15,13 +15,15 @@ const noBetterAuth = {
   regex: "^(better-auth($|/)|@better-auth/)",
   message: "better-auth may only be imported in src/core/auth/better-auth. Use the AuthProvider.",
 };
+// Actions ('use server'), validators and types are client-safe entry points besides index.
+const PUBLIC_FILES = "index$|types$|([a-z-]+-)?validators$|([a-z-]+-)?actions$";
 const noDeepModuleImports = {
-  regex: "^(@/|\\.{1,2}/)(.*/)?modules/[^/]+/(?!index$|validators$|types$)",
-  message: "Import other modules only from @/modules/<module>, or its client-safe validators/types.",
+  regex: `^(@/|\\.{1,2}/)(.*/)?modules/[^/]+/(?!${PUBLIC_FILES})`,
+  message: "Import other modules only from @/modules/<module>, or its client-safe actions/validators/types.",
 };
 const noRelativeCrossModule = {
-  regex: `^(\\.\\./)+(${moduleNames})/(?!index$|validators$|types$)`,
-  message: "Import other modules only from @/modules/<module>, or its client-safe validators/types.",
+  regex: `^(\\.\\./)+(${moduleNames})/(?!${PUBLIC_FILES})`,
+  message: "Import other modules only from @/modules/<module>, or its client-safe actions/validators/types.",
 };
 const noModulesInCore = {
   regex: "^(@/|\\.{1,2}/)(.*/)?modules($|/)",
