@@ -8,7 +8,7 @@
 
 | Phase | Name | Depends on | Size (sessions*) | Outcome |
 |---|---|---|---|---|
-| [P00](phases/phase-00-foundation.md) | Foundation and tooling | – | 2–3 | Repo scaffold, core libs, DB bootstrap and migrations, CI, Cloudflare deploy of a "hello" app |
+| [P00](phases/phase-00-foundation.md) | Foundation and tooling | – | 2–3 | Repo scaffold, core libs, DB bootstrap and migrations, manual CI, lint rules, `/api/health` running locally |
 | [P01](phases/phase-01-auth-tenancy-shell.md) | Auth, tenancy, RBAC, platform admin, app shell | P00 | 4–5 | Login, orgs, stores, users, roles, entitlements, settings, store switcher, audit |
 | [P02](phases/phase-02-catalog.md) | Catalog | P01 | 3 | Items, brands, categories, groups, units, aliases, store pricing, price history, item search |
 | [P03](phases/phase-03-inventory-core.md) | Inventory core + document infrastructure | P02 | 4 | Stock ledger, WAC, numbering, period lock, tax engine, lines editor, adjustments, opening stock, counts |
@@ -70,13 +70,15 @@ If in doubt, **do not parallelize**. The time saved is small compared to the cos
 1. Read `AGENTS.md`, the phase brief, the related specs, and `STATUS.md`. Load the `rsl-implement-phase` skill.
 2. Create a branch `phase/PNN-short-name` (lane B: in its own **git worktree**, see §5).
 3. Implement tasks in order. After each task: tests → docs → change record → STATUS update → commit.
-4. At phase end: all acceptance criteria are checked, the reviewer agent (`rsl-reviewer`) has reviewed, then a PR to `main`, CI green, merge.
+4. At phase end: all acceptance criteria are checked, the reviewer agent (`rsl-reviewer`) has reviewed, then a PR to `main`,
+   quality gates green ([08 §4](../spec/08-testing-and-quality.md#4-quality-gates-local-before-committing-ci-manual)), merge.
 
 ## 5. Rules for parallel lanes
 
 1. **Worktrees:** `git worktree add ../rsl-laneB -b phase/P06-sales main`. Each chat session opens its own folder.
    Never run two chat sessions in the same working folder (subagents of one session are covered by §8).
-   Each lane also needs its **own test database**; with only one, run the phases one after the other.
+   Tests use their own embedded database per run, so lanes can test at the same time (with `*_TEST` URLs set, each
+   lane needs its own test database).
 2. **Folder ownership:** a lane edits only the folders listed in its phase brief under "Owned paths". Changes needed in
    `src/core/**`, `src/components/shared/**` or another module must be **small and additive** (new exports only). Note them in
    the change record under "Shared files touched".
@@ -128,7 +130,7 @@ needed changes to the orchestrator. Typecheck errors in another unit's files are
 
 | Phase | Contract (serial) | Parallel units | Integration extras |
 |---|---|---|---|
-| P00 | T01 scaffold; `env`, `runtime`, `errors` | money + dates + ids + logger · T03 DB plumbing · T04 CI, lint, Cloudflare config | isolation test, deploy |
+| P00 | T01 scaffold; `env`, `errors` | money + dates + ids + logger · T03 DB plumbing · T04 CI, lint, health route | isolation test, health check |
 | P01 | T02 schemas + authorization plumbing (incl. auth tables) | wave 1: T01 auth · T03 shell. wave 2: T04 · T05 · T06 | E2E 1–2 |
 | P02 | all catalog tables; name and alias helpers | T01 masters · T02 + T04 items and prices · T03 search and inputs | |
 | P03 | all tables; T01 signatures | wave 1: tax + numbering + lock · T02 ledger. wave 2: document UI + adjustments · stock views + counts | invariants, concurrency |

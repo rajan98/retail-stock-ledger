@@ -1,0 +1,1 @@
+ALTER TABLE "rsl"."rsl_stores" ADD CONSTRAINT "rsl_uq_stores_org_doc_prefix" UNIQUE("org_id","doc_prefix");

@@ -1,0 +1,7 @@
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
+onlyBuiltDependencies:
+  - esbuild
+  - "@embedded-postgres/windows-x64"
+  - "@embedded-postgres/linux-x64"

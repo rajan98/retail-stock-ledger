@@ -10,6 +10,19 @@ Rules:
 
 ## [Unreleased]
 
+### Security
+- An existing account joins another organization only through the super admin with a new password, and promotion to super admin sets a new password; switching store revokes unlock grants; sign-out is audited ([change record](docs/changes/2026-12-31-006-p01-auth-tenancy.md#review-fixes)).
+- Sign-in, password and PIN attempt limits, server-side authorization for every tenant action, append-only audit log ([change record](docs/changes/2026-12-31-006-p01-auth-tenancy.md)).
+
+### Changed
+- Tests run on a throwaway embedded Postgres instead of the shared database ([change record](docs/changes/2026-12-31-006-p01-auth-tenancy.md)).
+- Vercel-first hosting: aligned env names, one DB client per server instance, Cloudflare files and packages removed, manual CI, stricter isolation test ([change record](docs/changes/2026-12-31-005-vercel-first.md)).
+
+### Added
+- Catalog: brands, categories, groups, units, items with per-store pricing and price history, bulk pricing, aliases and fuzzy search ([change record](docs/changes/2026-12-31-007-p02-catalog.md)).
+- Sign-in, organizations, stores and users, app shell with store switcher, platform console, owner-only restricted views and store profiles ([change record](docs/changes/2026-12-31-006-p01-auth-tenancy.md)).
+- App foundation: Next.js skeleton, core libraries, database bootstrap and migrations, CI, Cloudflare setup, `/api/health` ([change record](docs/changes/2026-12-31-004-p00-foundation.md)).
+
 ### Docs
 - Recorded owner decisions, fixed plan dependencies and added subagent rules ([change record](docs/changes/2026-12-31-003-pre-implementation-decisions.md)).
 - Planned optional owner-only ledger views and per-store retail profiles ([change record](docs/changes/2026-12-31-002-restricted-views.md)).

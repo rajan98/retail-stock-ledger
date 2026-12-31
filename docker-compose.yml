@@ -1,0 +1,42 @@
+# OPTIONAL local database for people with Docker. The default is a Supabase project (see .env.example).
+# Throwaway passwords, bound to 127.0.0.1 only. Never use these anywhere else.
+#
+#   docker compose up -d          start (the bootstrap runs on the first start only)
+#   docker compose down -v        remove the database and start over
+#
+# .env.local values:
+#   DATABASE_URL=postgres://rsl_app:rsl_app@localhost:5432/postgres
+#   DIRECT_DATABASE_URL=postgres://rsl_migrator:rsl_migrator@localhost:5432/postgres
+#   RSL_ALLOW_SHARED_TEST_DB=true
+#
+# Inline config content needs Docker Compose 2.23.1 or newer.
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - rsl-postgres-data:/var/lib/postgresql/data
+      - ./db/bootstrap:/rsl-bootstrap:ro
+    configs:
+      - source: rsl-init
+        target: /docker-entrypoint-initdb.d/10-rsl-init.sh
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+configs:
+  # Inline so that Windows line endings cannot break the script inside the Linux container.
+  rsl-init:
+    content: |
+      sed -e 's/<<MIGRATOR_PASSWORD>>/rsl_migrator/' -e 's/<<APP_PASSWORD>>/rsl_app/' /rsl-bootstrap/00_rsl_bootstrap.sql |
+        psql -v ON_ERROR_STOP=1 -U postgres -d postgres
+      psql -v ON_ERROR_STOP=1 -U postgres -d postgres -f /rsl-bootstrap/dev_isolation_fixture.sql
+
+volumes:
+  rsl-postgres-data:

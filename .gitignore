@@ -2,8 +2,6 @@
 .env
 .env.*
 !.env.example
-.dev.vars
-.dev.vars.*
 
 # Client data (Excel ledgers, exports): keep it local only
 /data/
@@ -19,15 +17,17 @@ Thumbs.db
 !.vscode/extensions.json
 !.vscode/settings.json
 
-# Node / Next.js / build output (expanded in Phase 00)
+# Node / Next.js / build output
 node_modules/
 .next/
-.open-next/
-.wrangler/
+.vercel/
 out/
+build/
 dist/
 coverage/
 playwright-report/
 test-results/
 *.tsbuildinfo
 next-env.d.ts
+*.log
+*.pem

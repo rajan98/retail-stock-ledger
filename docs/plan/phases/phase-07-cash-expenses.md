@@ -14,7 +14,8 @@ setting). Lists and categories screen.
 
 ### P07-T02 Day closing
 `getDayCashSummary()` (cash in/out by source + non-cash totals), `closeDay`, `reopenDay`, closing screen, history, variance
-note rule, "yesterday not closed" banner, cron job `day-close-reminder` (secured by `CRON_SECRET`) + Cloudflare cron trigger config.
+note rule, "yesterday not closed" banner, cron job `day-close-reminder` (secured by `CRON_SECRET`, `GET` handler) + Vercel Cron entry in `vercel.json`
+([10 §6](../../spec/10-deployment-and-environments.md#6-scheduled-jobs-apicronjob)).
 
 ## Acceptance criteria
 - [ ] Expected cash = opening + cash sales + cash receipts − cash refunds − cash supplier payments − cash expenses (integration test with all sources).

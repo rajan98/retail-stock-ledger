@@ -1,0 +1,69 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798723878306,
+      "tag": "0000_rsl_core_functions",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798723881150,
+      "tag": "0001_rsl_schema_baseline",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798728191739,
+      "tag": "0002_rsl_identity_tenancy",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798728194719,
+      "tag": "0003_rsl_identity_tenancy_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798729539451,
+      "tag": "0004_rsl_store_doc_prefix_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798729732960,
+      "tag": "0005_rsl_ledger_unlock_view",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798732902090,
+      "tag": "0006_rsl_owner_pins_drop_unused",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798735414963,
+      "tag": "0007_rsl_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798735418665,
+      "tag": "0008_rsl_catalog_triggers",
+      "breakpoints": true
+    }
+  ]
+}

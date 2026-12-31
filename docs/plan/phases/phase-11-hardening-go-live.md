@@ -15,12 +15,13 @@ Load dataset seed (20k items, 2 stores, 1 year of sales). Measure the budgets fr
 summary tables only through an ADR. Record the results in a change record.
 
 ### P11-T03 Operations
-Backup workflow (`pg_dump --schema=rsl` weekly + pre-release → storage), a restore drill into a scratch DB, a deploy workflow
-with manual production approval, `/api/health` monitoring, and runbooks in `docs/ops/` (deploy, rollback, restore,
+Backup job (`pg_dump --schema=rsl` weekly + pre-release → storage), a restore drill into a scratch DB, the Vercel release
+steps of spec 10 §4 (no automated deploy workflow), `/api/health` monitoring, and runbooks in `docs/ops/` (deploy, rollback, restore,
 rotate secrets, onboard client, incident checklist).
 
 ### P11-T04 UAT and go-live (first client)
-Onboard the first org with the `rsl-client-data-import` skill. Physical count → opening stock. Supplier-confirmed opening balances.
+Before any real data: make sure no `*_TEST` URL points at the production database and `RSL_ALLOW_SHARED_TEST_DB` is unset
+([ADR-0016](../../adr/0016-embedded-test-database.md)). Onboard the first org with the `rsl-client-data-import` skill. Physical count → opening stock. Supplier-confirmed opening balances.
 Two weeks of parallel run with Excel. Fix the issues found. Production go-live. Cut release `1.0.0` in CHANGELOG.
 
 ## Acceptance criteria

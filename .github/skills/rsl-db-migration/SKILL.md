@@ -10,7 +10,8 @@ Spec: [04-database.md](../../../docs/spec/04-database.md). ADRs 0002, 0003, 0004
 ## Hard rules
 1. Every table is declared with `rsl.table('rsl_<name>', …)` in the **owning module's** `schema.ts` and re-exported in `src/core/db/schema.ts`.
 2. Names follow spec 04 §2 (`rsl_idx_…`, `rsl_uq_…`, `rsl_ck_…`, `rsl_trg_…`, `rsl_fn_…`). No hyphens. ≤ 63 chars.
-3. Use the column helpers from `src/core/db/columns.ts` (`id()`, `money()`, `rate()`, `qty()`, `pct()`, `enumText()`, `stdColumns()`, `docColumns()`).
+3. Use the column helpers from `src/core/db/columns.ts` (`id()`, `money()`, `rate()`, `qty()`, `pct()`, `enumText()`, `enumCheck()`, `stdColumns()`, `docColumns()`, `versionColumn()`).
+   Import `rsl` from `@/core/db/rsl-schema` and helpers from `@/core/db/columns`, never `@/core/db` (server-only).
 4. Tenant tables have `org_id` (and `store_id` if store-owned) + indexes. Enumerations use `enumText` (text + CHECK) from `as const` arrays.
 5. **Never** run `drizzle-kit push` on a shared or remote DB. Never edit an already-merged migration. Never touch objects outside schema `rsl`.
 6. New DB functions or triggers beyond spec 04 §6 require an ADR. The only routine trigger work is attaching the two approved functions.
@@ -30,7 +31,8 @@ Spec: [04-database.md](../../../docs/spec/04-database.md). ADRs 0002, 0003, 0004
      for each row execute function rsl.rsl_fn_forbid_update_delete();
    ```
    (An integration test asserts that every `rsl` table with `updated_at` has the trigger.)
-4. `pnpm db:migrate` against your local DB → `pnpm test`.
+4. `pnpm db:migrate` (uses `DIRECT_DATABASE_URL`; this may be the shared Supabase database, so finish the review first)
+   → `pnpm test`.
 5. Update `docs/spec/04-database.md` (table catalog) + module spec "Tables".
 
 ## Destructive or risky changes (drop/rename column, type change, new NOT NULL)
@@ -45,8 +47,9 @@ If `main` received migrations after your branch was created:
 2. Delete **your** generated migration `.sql` files (and your entries from `meta/_journal.json` and your snapshot files).
 3. `pnpm db:generate` → it creates one fresh migration after main's.
 4. Recreate your custom SQL migrations (`pnpm db:generate:custom`) and paste their SQL back in.
-5. Fresh test DB: with Docker, `docker compose down -v && docker compose up -d db`. On the Supabase **dev/test project only**,
-   run `drop schema rsl cascade;` and then the bootstrap schema and grant statements. Then `pnpm db:migrate && pnpm test`.
+5. Fresh test DB: with Docker, `docker compose down -v && docker compose up -d db`. On a Supabase database **that holds no
+   real data only**, run `drop schema rsl cascade;` (never touch `public`) and then the bootstrap schema and grant
+   statements. Then `pnpm db:migrate && pnpm test`.
 
 ## Review checklist
 - [ ] Only schema `rsl`. Names follow the conventions.

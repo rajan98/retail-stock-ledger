@@ -27,7 +27,10 @@ STATUS). Read `AGENTS.md`, the phase brief and the relevant spec sections.
 - [ ] Every tenant query is scoped (`scopeOrg`/`scopeStore`). Client-provided IDs are re-validated.
 - [ ] Stock changes only via `recordStockMovements`. Party money only via `postPartyLedger`/`allocateSettlement`.
 - [ ] Posted documents are not mutated. Cancellation writes reversals. `assertDateOpen` is called on post and cancel.
-- [ ] No module-level DB clients, fs access, native modules, timers or middleware auth (Workers portability).
+- [ ] No module-level DB clients or connections at import time (only `getDb()`), no runtime filesystem writes, native
+  modules, in-process timers or background workers (use `after()`), and no reliance on middleware/proxy for auth
+  (Vercel serverless and Node/Docker portability).
+- [ ] `SUPABASE_SECRET_KEY` is server-only and used only by the storage adapter.
 - [ ] No duplicated logic. Reuse from the registry. New shared code is registered.
 - [ ] No secrets or client data committed.
 

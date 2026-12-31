@@ -3,6 +3,7 @@
 ## 1. Physical layout and isolation
 
 - **Host:** the existing Supabase project, database `postgres`, which already contains the e-commerce project's tables (in `public`).
+  Local development and production share it for now ([ADR-0015](../adr/0015-vercel-first-hosting.md)).
 - **Isolation:** every RSL object lives in a dedicated Postgres **schema `rsl`**, and every object name also starts with
   `rsl_` ([ADR-0003](../adr/0003-schema-rsl-and-prefix.md)). In Postgres a *schema* is the namespace that separates
   tables inside one database. It gives the same separation the user wanted from "a separate DB", and it works with
@@ -20,8 +21,9 @@
 
 ### 1.1 Bootstrap SQL (one-time, run by the DB owner)
 
-Phase 00 creates `db/bootstrap/00_rsl_bootstrap.sql` with this content. After that, **that file is the source of truth**.
-Replace the `<<…>>` placeholders at run time and never commit real passwords.
+[`db/bootstrap/00_rsl_bootstrap.sql`](../../db/bootstrap/00_rsl_bootstrap.sql) is the source of truth; the block below
+summarizes it. Replace the `<<…>>` placeholders at run time and never commit real passwords.
+`db/bootstrap/dev_isolation_fixture.sql` is only for CI and Docker databases. **Never run it on the shared project.**
 
 ```sql
 -- Run as the database owner (Supabase: role "postgres") in the SQL editor or psql.
@@ -40,12 +42,18 @@ alter default privileges for role rsl_migrator in schema rsl
 alter default privileges for role rsl_migrator in schema rsl
   grant execute on functions to rsl_app;
 
+create schema if not exists extensions;                          -- exists on Supabase, not on plain Postgres
+grant usage on schema extensions to rsl_migrator, rsl_app;
 create extension if not exists pg_trgm with schema extensions;   -- fuzzy item search (DB-wide, harmless)
 
 alter role rsl_migrator set search_path = rsl, extensions, public;
 alter role rsl_app      set search_path = rsl, extensions, public;
 alter role rsl_app      set statement_timeout = '15s';
 alter role rsl_app      set idle_in_transaction_session_timeout = '30s';
+
+-- Older projects let every role create in schema public; Postgres 15+ does not. Only with the owner's agreement
+-- (the database owner "postgres" keeps its rights):
+--   revoke create on schema public from public;
 ```
 
 Verification queries (run as `rsl_app`, expected result in comments):
@@ -95,8 +103,9 @@ Drizzle returns `numeric` as **string**. Convert with `D()` from `core/money` an
 
 ## 4. Standard columns
 
-**Entry visibility:** [Spec 11 §5](11-restricted-access-and-store-profiles.md#5-persistence-and-code-map-planned)
-defines the exact `entry_visibility` column, tables, propagation and indexes. Include it when each table first ships.
+**Entry visibility:** [Spec 11 §5](11-restricted-access-and-store-profiles.md#5-persistence-and-code-map)
+defines the exact `entry_visibility` column, tables, propagation and indexes. Include it when each table first ships
+(helpers `entryVisibility()`, `entryVisibilityCheck()`).
 
 - `id uuid primary key`
 - `org_id uuid not null references rsl_organizations` on every org-owned table
@@ -120,36 +129,43 @@ Legend: **PK** primary key · **FK** foreign key · **U** unique · `std` = stan
 
 ### 5.1 Identity, tenancy, platform (module `tenancy`, `core/auth`, `core/audit`)
 
-P01 also owns `rsl_owner_pins` and `rsl_ledger_unlocks` per [Spec 11 §5](11-restricted-access-and-store-profiles.md#5-persistence-and-code-map-planned).
-Use the existing `updated_at` trigger on PIN rows. Store profiles use `rsl_settings`, not separate catalogs.
+P01 also owns `rsl_owner_pins` and `rsl_ledger_unlocks` per [Spec 11 §5](11-restricted-access-and-store-profiles.md#5-persistence-and-code-map).
+Store profiles use `rsl_settings`, not separate catalogs.
+
+Table definitions: `rsl_users`, `rsl_auth_*`, `rsl_owner_pins`, `rsl_ledger_unlocks` in `src/core/auth/schema.ts`;
+organizations, stores, memberships in `src/core/tenancy/schema.ts`; `src/core/{entitlements,settings,audit}/schema.ts`
+for the rest. `created_by`/`updated_by` (and the org/store keys of PIN and unlock rows) get foreign keys in migration `0003`.
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `rsl_users` | id, name, email (U lower), email_verified bool, image, platform_role (`super_admin`\|null), status (`active`\|`disabled`), last_login_at, std | Better Auth "user" model (camelCase TS keys mapped to snake_case columns) |
-| `rsl_auth_sessions` | id, user_id FK, token (U), expires_at, ip_address, user_agent, created_at, updated_at | Better Auth "session" |
-| `rsl_auth_accounts` | id, user_id FK, account_id, provider_id, password (hash), access_token, refresh_token, id_token, access_token_expires_at, refresh_token_expires_at, scope, created_at, updated_at | Better Auth "account" |
-| `rsl_auth_verifications` | id, identifier, value, expires_at, created_at, updated_at | Better Auth "verification" (reset and verification tokens) |
-| `rsl_organizations` | id, name, slug (U), legal_name, gstin, phone, email, address, status (`trial`\|`active`\|`suspended`), trial_ends_at, notes, std | Tenant root |
+| `rsl_users` | id, name, email (U, CK lowercase), email_verified bool, image, platform_role (`super_admin`\|null), status (`active`\|`disabled`), last_login_at, std | Better Auth "user" model (camelCase TS keys mapped to snake_case columns) |
+| `rsl_auth_sessions` | id, user_id FK (cascade), token (U), expires_at, ip_address, user_agent, created_at, updated_at | Better Auth "session" |
+| `rsl_auth_accounts` | id, user_id FK (cascade), account_id, provider_id, password (scrypt hash), access_token, refresh_token, id_token, access_token_expires_at, refresh_token_expires_at, scope, created_at, updated_at · U(provider_id,account_id) | Better Auth "account" |
+| `rsl_auth_verifications` | id, identifier, value, expires_at, created_at, updated_at | Better Auth "verification" (unused while there is no email) |
+| `rsl_auth_rate_limits` | id, key (U), count int, last_request bigint (ms, start of the window) | Fixed-window counters for `consumeRateLimit` (sign-in, password change, PIN) and Better Auth's HTTP limiter. No `updated_at` |
+| `rsl_owner_pins` | id, org_id FK, user_id FK, pin_hash, updated_at · U(org_id,user_id) | PIN throttling uses `rsl_auth_rate_limits` |
+| `rsl_ledger_unlocks` | id, org_id FK, user_id FK, session_id FK (cascade), store_id FK null (overview), purpose (`views`\|`complete_export`\|`day_reconciliation`), view (`internal`\|`consolidated`, default `internal`), created_at, expires_at, revoked_at | 10-minute grant ([Spec 11 §2](11-restricted-access-and-store-profiles.md#2-enforcement-and-lifecycle)) |
+| `rsl_organizations` | id, name, slug (U), legal_name, gstin, phone, email, address, status (`trial`\|`active`\|`suspended`), trial_ends_at, notes, std | Tenant root. `notes` are platform-only |
 | `rsl_org_entitlements` | id, org_id FK, key, bool_value, int_value, updated_by, updated_at · U(org_id,key) | Keys defined in `core/entitlements/registry.ts` |
-| `rsl_stores` | id, org_id FK, code (U per org, URL-safe), name, legal_name, gstin, gst_registration_type (`regular`\|`composition`\|`unregistered`), state_code, address_line1/2, city, pincode, phone, email, timezone (default `Asia/Kolkata`), doc_prefix, invoice_footer, bank_details, upi_id, logo_media_id, is_active, std | |
+| `rsl_stores` | id, org_id FK, code (URL-safe), name, legal_name, gstin, gst_registration_type (`regular`\|`composition`\|`unregistered`), state_code, address_line1/2, city, pincode, phone, email, timezone (default `Asia/Kolkata`), doc_prefix, invoice_footer, bank_details, upi_id, logo_media_id, is_active, std · U(org_id,code) · U(org_id,doc_prefix) · CK gstin required unless `unregistered` | |
 | `rsl_memberships` | id, org_id FK, user_id FK, role (`owner`\|`admin`\|`manager`\|`cashier`\|`viewer`), all_stores bool, status (`active`\|`disabled`), std · U(org_id,user_id) · CK `role <> 'cashier' or all_stores = false` | |
-| `rsl_membership_stores` | membership_id FK, store_id FK · PK(both) | Used when `all_stores=false` |
-| `rsl_settings` | id, org_id FK, store_id FK null, key, value jsonb, updated_by, updated_at · U(org_id, store_id, key) | Keys/types in `core/settings/registry.ts` |
-| `rsl_audit_logs` | id, org_id null, store_id null, actor_user_id, action, entity_type, entity_id, summary, before jsonb, after jsonb, request_id, ip, user_agent, created_at | **Append-only** |
+| `rsl_membership_stores` | membership_id FK (cascade), store_id FK · PK(both) | Used when `all_stores=false` |
+| `rsl_settings` | id, org_id FK, store_id FK null, key, value jsonb, updated_by, updated_at · U NULLS NOT DISTINCT(org_id, store_id, key) | Keys/types in `core/settings/registry.ts` |
+| `rsl_audit_logs` | id, org_id null, store_id null, actor_user_id null, action, entity_type, entity_id, summary, before jsonb, after jsonb, request_id, ip, user_agent, entry_visibility (`authorized`\|`internal`), created_at · index (org_id,created_at), (entity_type,entity_id) | **Append-only.** No foreign keys, so history survives |
 
 ### 5.2 Catalog (module `catalog`), org-level
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `rsl_units` | id, org_id null (null = system unit), code (`PCS`,`BAG`,`KG`,`GM`,`LTR`,`ML`,`BOX`,`MTR`,`SET`,`PAIR`,`ROLL`), name, allows_decimal bool, std · U(org_id,code) | System units seeded |
+| `rsl_units` | id, org_id null (null = system unit), code (`PCS`,`BAG`,`KG`,`GM`,`LTR`,`ML`,`BOX`,`MTR`,`SET`,`PAIR`,`ROLL`), name, allows_decimal bool, is_active, std · U(org_id,code) nulls not distinct | System units seeded by `pnpm db:seed` |
 | `rsl_brands` | id, org_id, name, std, is_active · U(org_id, lower(name)) | |
-| `rsl_categories` | id, org_id, parent_id null, name, sort_order, std, is_active · U(org_id,parent_id,lower(name)) | 2 levels recommended (Paint › Primer) |
-| `rsl_item_groups` | id, org_id, name, brand_id null, category_id null, std, is_active | Product family |
-| `rsl_items` | id, org_id, sku (U per org, auto `ITM-000123` if blank), name (display), brand_id, category_id, item_group_id, shade, pack_size qty, pack_unit_id, base_unit_id, hsn_code, gst_rate pct, mrp money null, track_stock bool default true, base_unit_locked bool default false (set on first stock movement), description, image_media_id null, barcode null (future), is_active, version, std | Search index: GIN trigram on `name` |
-| `rsl_item_aliases` | id, org_id, item_id FK, supplier_id null, alias, alias_normalized, source (`manual`\|`purchase`\|`import`), created_at · U(org_id, supplier_id, alias_normalized) | Supplier-specific or global |
+| `rsl_categories` | id, org_id, parent_id null, name, sort_order, default_gst_rate pct null, std, is_active · U(org_id,parent_id,lower(name)) | 2 levels recommended (Paint › Primer). `default_gst_rate` suggests the GST of new items |
+| `rsl_item_groups` | id, org_id, name, brand_id null, category_id null, std, is_active · U(org_id, lower(name)) | Product family |
+| `rsl_items` | id, org_id, sku (U per org, auto `ITM-000123` if blank), name (display), brand_id, category_id, item_group_id, shade, pack_size qty, pack_unit_id, base_unit_id, hsn_code, gst_rate pct, mrp money null, track_stock bool default true, base_unit_locked bool default false (set on first stock movement), description, image_media_id null, barcode null (future), is_active, search_text, version, std | `search_text` = normalized name, shade and brand (`itemSearchText`), GIN trigram index |
+| `rsl_item_aliases` | id, org_id, item_id FK, supplier_id null, alias, alias_normalized, source (`manual`\|`purchase`\|`import`), created_by, created_at · U(org_id, supplier_id, alias_normalized) nulls not distinct | Supplier-specific or global. GIN trigram on `alias_normalized` |
 | `rsl_item_unit_conversions` | id, item_id FK, unit_id FK, factor_to_base factor, is_purchase_default, is_sale_default · U(item_id,unit_id) | e.g., BOX = 12 PCS |
-| `rsl_store_items` | id, store_id, item_id, selling_price rate null, price_includes_tax bool default true, min_selling_price rate null, reorder_level qty null, reorder_qty qty null, rack_location, is_listed bool default true, version, std · U(store_id,item_id) | Per-store pricing and stock settings |
-| `rsl_item_price_history` | id, org_id, store_id null, item_id, price_type (`mrp`\|`selling`\|`purchase`), old_value rate null, new_value rate, effective_date, source_doc_type, source_doc_id, supplier_id null, source (`manual`\|`purchase_post`\|`legacy_import`), changed_by, created_at | **Append-only** |
+| `rsl_store_items` | id, org_id, store_id, item_id, selling_price rate null, price_includes_tax bool, min_selling_price rate null, reorder_level qty null, reorder_qty qty null, rack_location, is_listed bool default true, version, std · U(store_id,item_id) | Per-store pricing and stock settings. New rows take the store setting `sales.default_price_includes_tax` |
+| `rsl_item_price_history` | id, org_id, store_id null, item_id, price_type (`mrp`\|`selling`\|`purchase`), old_value rate null, new_value rate, effective_date, source_doc_type, source_doc_id, supplier_id null, source (`manual`\|`purchase_post`\|`legacy_import`), changed_by, entry_visibility, created_at | **Append-only** (trigger). Read with `scopeEntryVisibility` |
 
 ### 5.3 Core ledgers (modules `inventory`, `parties`, `core/numbering`, `core/period-lock`)
 
@@ -240,7 +256,7 @@ begin raise exception 'RSL: % on % is not allowed (append-only ledger)', tg_op, 
 
 - Every FK column used in joins gets an index.
 - Store-scoped documents: `(store_id, <date_col> desc)` and `(store_id, status)`. Doc numbers: U `(store_id, doc_number)`.
-- Items: GIN trigram on `name` and `rsl_item_aliases.alias_normalized`. B-tree on `(org_id, sku)`.
+- Items: GIN trigram on `rsl_items.search_text` and `rsl_item_aliases.alias_normalized`. B-tree on `(org_id, sku)`.
 - Ledgers: `(store_id, item_id, created_at)` and `(party_type, party_id, entry_date)`.
 - Partial indexes for open items: e.g. `rsl_purchase_bills (supplier_id) where payment_status <> 'paid' and status = 'posted'`.
 - Re-check with `EXPLAIN ANALYZE` for every report query in Phase 08.
@@ -248,13 +264,27 @@ begin raise exception 'RSL: % on % is not allowed (append-only ledger)', tg_op, 
 ## 8. Migrations
 
 - Tool: **drizzle-kit**. Config (`drizzle.config.ts`): `schemaFilter: ['rsl']`, `tablesFilter: ['rsl_*']`,
-  `migrations: { schema: 'rsl', table: 'rsl_drizzle_migrations' }`, `out: 'db/migrations'`, credentials from `DATABASE_MIGRATOR_URL`.
+  `migrations: { schema: 'rsl', table: 'rsl_drizzle_migrations' }`, `out: 'db/migrations'`, credentials from `DIRECT_DATABASE_URL`.
 - **Never** use `drizzle-kit push` against a shared or remote DB (local throwaway DB only).
+- `pnpm db:migrate` runs our own runner (`scripts/lib/migrate.ts`), not `drizzle-kit migrate`: drizzle's migrator always
+  runs `CREATE SCHEMA`, which needs database-wide `CREATE` that `rsl_migrator` deliberately lacks. It keeps drizzle's
+  journal format and revokes journal writes from `rsl_app`.
+- Never write `CREATE SCHEMA` in a migration; `0001_rsl_schema_baseline.sql` is a no-op for that reason.
 - Table changes: edit the module's `schema.ts` → `pnpm db:generate` → review SQL → commit SQL + snapshot.
 - Approved functions and triggers: `pnpm db:generate:custom --name=<name>` → write SQL by hand (idempotent `create or replace`).
 - Migrations are forward-only. A mistake is fixed with a new migration.
 - Destructive changes (drop or rename a column) need a two-step migration across releases plus a change record.
 - Full procedure: [rsl-db-migration skill](../../.github/skills/rsl-db-migration/SKILL.md).
+
+| Migration | Content |
+|---|---|
+| `0000_rsl_core_functions` | `rsl_fn_set_updated_at`, `rsl_fn_forbid_update_delete` |
+| `0001_rsl_schema_baseline` | No-op |
+| `0002_rsl_identity_tenancy` | P01 identity, tenancy, entitlement, setting, audit, PIN, unlock and rate-limit tables |
+| `0003_rsl_identity_tenancy_triggers` | `updated_at` triggers, audit append-only trigger, late foreign keys (custom SQL) |
+| `0004_rsl_store_doc_prefix_unique` | U(org_id, doc_prefix) on `rsl_stores` |
+| `0005_rsl_ledger_unlock_view` | `rsl_ledger_unlocks.view` |
+| `0006_rsl_owner_pins_drop_unused` | Drops three never-used counter columns of `rsl_owner_pins` |
 
 ## 9. Seeds
 
@@ -262,6 +292,7 @@ begin raise exception 'RSL: % on % is not allowed (append-only ledger)', tg_op, 
   categories) are created lazily by their modules on first use. Settings defaults live in code (not seeded).
 - `db/seeds/demo.ts` (local/staging only): a demo org with 2 stores, users per role, ~200 items across paint,
   adhesives and putty, suppliers, and sample bills and sales. It is generated synthetically and contains **no real client data**.
+  Never run it on a database that holds real data.
 
 ## 10. Backups and restore
 

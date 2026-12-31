@@ -1,0 +1,2 @@
+ALTER TABLE "rsl"."rsl_ledger_unlocks" ADD COLUMN "view" text DEFAULT 'internal' NOT NULL;--> statement-breakpoint
+ALTER TABLE "rsl"."rsl_ledger_unlocks" ADD CONSTRAINT "rsl_ck_ledger_unlocks_view" CHECK ("rsl"."rsl_ledger_unlocks"."view" in ('internal', 'consolidated'));

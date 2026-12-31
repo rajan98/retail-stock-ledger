@@ -15,9 +15,12 @@
 
 ## 2. Layout
 
-For enabled orgs only, the owner's user menu offers **Unlock restricted views**. After PIN verification,
-show the active scope beside the store and on every editor, posting confirmation and report. Lock returns to
-Authorized. Use [store presets](11-restricted-access-and-store-profiles.md#4-store-profiles) on the same screens.
+For enabled orgs only, an owner sees **Unlock restricted views** in the top bar (store pages and overview). After PIN
+verification the top bar shows the view selector, the time left and **Lock now**. Later phases also label the scope on
+every editor, posting confirmation and report. Use
+[store presets](11-restricted-access-and-store-profiles.md#4-store-profiles) on the same screens.
+
+Target layout (entries arrive with their phases):
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────┐
@@ -50,11 +53,20 @@ Authorized. Use [store presets](11-restricted-access-and-store-profiles.md#4-sto
 └───────────────┴──────────────────────────────────────────────────────────────────────┘
 ```
 
-- The nav is **config-driven** (`src/components/layout/nav-config.ts`): each entry has a route, icon, permission and
-  entitlement, and is hidden when either is missing.
-- Mobile: the SideNav becomes a sheet (☰). A bottom bar holds `Dashboard · New Sale · Stock · More`.
-- The platform console (`/platform`) has its own simple layout (Orgs, Users, Usage, Audit).
-- Banners above the content: org trial/suspended, yesterday's day not closed, pending cheques due today.
+- The nav is **config-driven** (`src/components/layout/nav-config.ts`): each entry has a route, icon, permission,
+  entitlement and/or roles, and is hidden when one is missing. Hiding is not authorization.
+- **Current entries (P02):** Dashboard (`dashboard.view`), Overview (owners and admins), then section **Stock**: Items
+  (`catalog.read`) and Catalog setup (`catalog.write`), then Settings (`org.settings.manage`). Each phase adds its own
+  routes to `NAV_ITEMS`.
+- **Top bar (P01):** ☰ (phones), store switcher, restricted-view control, disabled global search (large screens), user
+  menu (Change password, Platform console for the super admin, Log out). Quick actions (New Sale, Purchase) are deferred
+  until their pages exist; notifications come later.
+- Mobile: the SideNav becomes a sheet (☰ or **More**). The bottom bar shows up to 3 entries marked `bottomBar` plus
+  **More**; today that is `Dashboard · Overview · Items · More` (target: `Dashboard · New Sale · Stock · More`).
+- Settings pages have section tabs: Organization · Stores · Users · Preferences (`SectionTabs`, filtered by permission).
+- The platform console (`/platform`) has its own simple layout with tabs Organizations · Users · Audit (Usage in P08).
+  Organization detail tabs: Overview · Entitlements · Stores · Members · Audit.
+- Banners above the content: org trial/suspended (P01). Later: yesterday's day not closed, pending cheques due today.
 
 ## 3. Design system
 
@@ -69,7 +81,7 @@ Authorized. Use [store presets](11-restricted-access-and-store-profiles.md#4-sto
 
 | Pattern | Used by | Components |
 |---|---|---|
-| **List page** | Items, sales, purchases, parties, adjustments, expenses… | `PageHeader` + `DataTable` (server-side pagination, sort and filters in the URL with nuqs) + row actions + `ExportButton` |
+| **List page** | Items, sales, purchases, parties, adjustments, expenses… | `PageHeader` + `DataTable` (server pagination, sort, search and filters in the URL with nuqs, read server-side with `parseTableParams`; cards below `md`) + row actions + `ExportButton` (P08) |
 | **Document editor** | Purchase bill, purchase return, sale, sale return, stock adjustment, stock count | `DocumentHeaderForm` + `DocumentLinesEditor` (configurable columns) + `DocumentTotalsPanel` + `PaymentSplitInput` (where relevant) + sticky action bar (Save draft · Post · Cancel) |
 | **Document view** | All posted docs | Header summary, lines table, totals, settlements and payments, ledger effects tab, audit tab, actions (Print, Share, Cancel, Return) |
 | **Party page** | Supplier, customer | Header with balance and aging chips · tabs: Statement · Bills/Sales · Payments/Receipts · Credit notes · Deposits · Details |
@@ -113,7 +125,7 @@ Authorized. Use [store presets](11-restricted-access-and-store-profiles.md#4-sto
 
 - Print routes: `/app/[org]/[store]/sales/[id]/print?format=a4|thermal` and `/i/[token]?format=…` (public share).
 - Separate CSS for A4 (`@page { size: A4 }`) and thermal (`@page { size: 80mm auto }`, plus 58 mm). Printing is done
-  in the browser ("Save as PDF" covers the PDF need). No server-side PDF rendering ([ADR-0007](../adr/0007-hosting-cloudflare-opennext.md)).
+  in the browser ("Save as PDF" covers the PDF need). No server-side PDF rendering ([ADR-0015](../adr/0015-vercel-first-hosting.md)).
 - A GST tax invoice must show: store legal name, address, GSTIN and state; title "Tax Invoice" or "Bill of Supply";
   invoice number and date; customer name (+ GSTIN, address and place of supply for B2B); per-line HSN, qty, unit, rate,
   discount, taxable value, GST rate and amounts; totals with CGST/SGST/IGST; round-off; amount in words (Indian

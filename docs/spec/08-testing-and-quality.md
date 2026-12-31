@@ -4,10 +4,14 @@
 
 | Level | Tool | Scope | Location | DB |
 |---|---|---|---|---|
-| Unit | Vitest | Pure functions: money, tax, WAC math, numbering format, alias normalization, permission maps, validators | `src/**/__tests__/*.test.ts` | none |
-| Integration | Vitest | Services against a **real Postgres** (posting, cancel/reversal, settlements, concurrency, tenant isolation, migrations apply cleanly) | `src/modules/*/__tests__/*.int.test.ts` | Dev: separate Supabase test project (session pooler, `DATABASE_URL_TEST`). CI: `postgres:17` service container |
-| Component | Vitest + Testing Library | Complex client components (`DocumentLinesEditor`, `PaymentSplitInput`, `AllocationGrid`) | `src/components/**/__tests__` | none |
-| E2E | Playwright | Critical user journeys in a browser | `tests/e2e/*.spec.ts` | Seeded local DB |
+| Unit | Vitest (`unit`) | Pure functions: money, tax, WAC math, numbering format, alias normalization, permission maps, validators | `src/**/__tests__/*.test.ts` | none |
+| Integration | Vitest (`integration`) | Services against a **real Postgres** (posting, cancel/reversal, settlements, concurrency, tenant isolation, migrations apply cleanly) | `src/**/__tests__/*.int.test.ts`, `tests/integration/` | Throwaway **embedded Postgres 17** ([ADR-0016](../adr/0016-embedded-test-database.md)); `DATABASE_URL_TEST` + `DIRECT_DATABASE_URL_TEST` override. CI: `postgres:17` service container |
+| Component | Vitest (`component`, jsdom) + Testing Library | Client components (forms; later `DocumentLinesEditor`, `PaymentSplitInput`, `AllocationGrid`) | `src/**/__tests__/*.test.tsx` | none |
+| E2E | Playwright (Chromium) | Critical user journeys in a browser | `tests/e2e/*.spec.ts` | Embedded Postgres with a seeded super admin |
+
+**E2E setup:** `playwright.config.ts` runs `pnpm build`, then `tests/e2e/server.ts`, which starts an embedded database,
+migrates it, creates the super admin of `tests/e2e/env.ts` and runs `next start` on port 3200. The developer database is
+never used.
 
 ## 2. What must be tested (minimum)
 
@@ -21,8 +25,12 @@
 - **Entitlements:** limits (`stores.max`, `users.max`, storage) and feature toggles.
 - **Period lock:** posting or cancelling on a closed day is rejected. It works after reopen.
 - **Migrations:** a fresh DB with `pnpm db:migrate` → schema matches the Drizzle schema (`drizzle-kit check`), and no object outside `rsl` is created.
+- **Database isolation:** `rsl_app` has no privileges on any table in `public`.
 
 ## 3. E2E journeys (Playwright)
+
+Journeys 1 and 2 are implemented in `tests/e2e/onboarding.spec.ts`, plus switching between the stores of two
+organizations; the others arrive with their phases.
 
 1. Super admin creates an org with 2 stores allowed and its owner account → owner logs in.
 2. Owner creates 2 stores and a cashier limited to store 1; the cashier cannot see store 2 or its stock.
@@ -34,23 +42,31 @@
 8. Daily summary entry for a past date.
 9. Import items from the CSV template.
 
-## 4. Quality gates (CI on every push and PR)
+## 4. Quality gates (local before committing; CI manual)
 
-`pnpm lint` → `pnpm typecheck` → `pnpm test` (unit + integration with a Postgres service container) → `pnpm build`
-→ `pnpm test:e2e` (on PRs to `main`). Failing any gate blocks merging.
+`pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build` → `pnpm test:e2e` (when UI flows change). Run them locally
+before committing. A failing gate blocks the commit and the merge.
+
+GitHub Actions CI repeats lint, typecheck, migration check, tests (Postgres service container) and build. It runs only
+when started manually (`workflow_dispatch`), is free for this public repo, and never deploys.
 
 Lint rules (ESLint flat config) include:
-- `no-restricted-imports`: block `@supabase/*` and `better-auth` outside `src/core/auth/better-auth`; block deep imports into
-  other modules (only `@/modules/<m>` or `@/modules/<m>/index`); block `next/*` inside `service.ts`/`queries.ts`.
+- `no-restricted-imports`: block `@supabase/*` everywhere and `better-auth` outside `src/core/auth/better-auth`; block
+  deep or relative imports into other modules (only `@/modules/<m>`, except `schema.ts` → `schema.ts`); `core` never
+  imports modules (except the schema barrel); no `next/*` in `service*`/`queries*`.
 - Ban `Number(` / `parseFloat(` on money fields via a custom rule or a code-review checklist item (review agent).
 - `@typescript-eslint/no-explicit-any`: error.
 
 ## 5. Test data
-- Factories in `tests/factories/` (one per entity) built on the services, not on raw inserts, so invariants hold.
+- Tenancy tests build real orgs, stores and users through the services (`src/modules/tenancy/__tests__/fixtures.ts`).
+  Later factories (one per entity, in `tests/factories/`) use services, not raw inserts, so invariants hold.
 - Integration tests truncate `rsl` tables between files (`TRUNCATE … RESTART IDENTITY CASCADE` limited to schema `rsl`).
-- `truncateRsl()` runs only against `*_TEST` URLs when `APP_ENV=local` or in CI, and refuses a URL equal to `DATABASE_URL`
-  unless `RSL_ALLOW_SHARED_TEST_DB=true` (one dev/test project). **Never** point tests at staging or production.
-- One test run at a time per database: integration files run serially, and parallel subagents do not run them.
+- By default each run starts its own embedded database (no setup; Windows needs no Docker) and removes it afterwards.
+- With `DATABASE_URL_TEST`/`DIRECT_DATABASE_URL_TEST` set (both, also read from `.env.local`), tests use that database.
+  It needs `APP_ENV=local` or CI, never staging or production, and they refuse a database that is the same as
+  `DATABASE_URL`/`DIRECT_DATABASE_URL` (compared by project and database) unless `RSL_ALLOW_SHARED_TEST_DB=true`.
+  **Do not set that flag once real RSL data exists.**
+- Integration files run serially. Separate runs do not collide on the embedded database.
 - Never use real client data in tests or seeds.
 
 ## 6. Performance checks (Phase 11)
