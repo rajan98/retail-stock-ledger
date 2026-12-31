@@ -10,8 +10,8 @@
 | P00 Foundation | done | `phase/P00-foundation` | 2026-12-31 | Database verified. Owner ran `revoke create on schema public from public`. Merged to `main` |
 | P01 Auth, tenancy, shell | done | `phase/P01-auth-tenancy` | 2026-12-31 | Merged to `main` with P02 |
 | P02 Catalog | done | `phase/P02-catalog` | 2026-12-31 | Review findings fixed. 365 unit, component and integration tests and 11 E2E journeys pass. Merged to `main` |
-| P03 Inventory core | done | `phase/P03-inventory-core` | 2027-01-01 | Review findings fixed. 513 unit, component and integration tests and 20 E2E journeys pass. Pushed; not merged |
-| P04 Parties and ledger | done | `phase/P04-parties` | 2027-01-01 | Review findings fixed. 572 unit, component and integration tests and 28 E2E journeys pass. Not pushed |
+| P03 Inventory core | done | `phase/P03-inventory-core` | 2027-01-01 | Review findings fixed. Merged to `main` with P04 |
+| P04 Parties and ledger | done | `phase/P04-parties` | 2027-01-01 | Review findings fixed. 572 unit, component and integration tests and 28 E2E journeys pass. Merged to `main` |
 | P05 Purchasing | not started | | | |
 | P06 Sales and invoicing | not started | | | |
 | P07 Cash and expenses | not started | | | |
@@ -21,9 +21,34 @@
 | P11 Hardening and go-live | not started | | | |
 
 ## Current task
-Next: **P05 Purchasing** (and optionally **P06 Sales** in a second lane), starting from the
-[P04 handoff notes](phases/phase-04-parties-ledger.md#handoff-notes). P03 is pushed; P03 and P04 are not merged to
-`main`.
+**Nothing is in progress.** P00–P04 are merged to `main`. Next: **P05 Purchasing**
+([brief](phases/phase-05-purchasing.md)); **P06 Sales** may run in a second lane ([plan §3](development-plan.md)).
+
+## Start here (new session, model or IDE)
+1. Read [AGENTS.md](../../AGENTS.md), this file, then the phase brief and its "Read first" list.
+2. Read the handoff notes of [P02](phases/phase-02-catalog.md#handoff-notes),
+   [P03](phases/phase-03-inventory-core.md#handoff-notes) and [P04](phases/phase-04-parties-ledger.md#handoff-notes), and
+   [07-shared-code-registry.md](../spec/07-shared-code-registry.md) before writing any function or component.
+3. Skills in `.github/skills/*/SKILL.md` are plain procedures: if your tool does not load them, open them yourself
+   (`rsl-implement-phase`, `rsl-db-migration`, `rsl-documentation`).
+4. Branch from `main`: `git checkout -b phase/P05-purchasing`.
+
+### How each phase has been built
+Serial contract first (schema, `types.ts`, `validators.ts`, migrations, commit), then parallel agents with separate
+folders if your tool supports them (otherwise do the units in order), then integrate (`index.ts`, nav), E2E journeys,
+code and security review, docs.
+
+### Commands and gotchas
+- Gates: `pnpm typecheck`, `pnpm lint`, `pnpm test` (about 2 min), `pnpm test:e2e` (builds first, about 4 min). Tests use
+  an embedded Postgres; Docker is not needed. The owner develops on Windows PowerShell.
+- Migrations: `pnpm db:generate --name=x`, then `pnpm db:generate:custom --name=x` for triggers and user foreign keys,
+  then `pnpm db:migrate` (the shared Supabase database, schema `rsl` only). Never edit an applied migration and never run
+  `drizzle-kit migrate` or `push`. Name any constraint that would exceed 63 characters.
+- Module imports: only another module's `index`, `types`, `validators` or `*actions` (lint enforces it). To read a table
+  the lint rule hides, import it from `@/core/db/schema`.
+- Tests that fake `entryView: "internal"` must mock `requireLedgerAccess` (see the inventory and parties tests).
+- `@testing-library/user-event` is not installed; component tests use `fireEvent`.
+- `.env.local` holds real secrets: never print or commit it. The GitHub repository is public.
 
 ## Prerequisites (owner actions)
 Done: bootstrap SQL, `.env.local`, `revoke create on schema public from public`, migrations `0000`–`0013` and the
@@ -38,7 +63,8 @@ system seed. To try the app locally:
 2. Credit note numbers such as `PH/CN/26-27/00001` are 17 characters; GST allows 16. Shorten the format before P06?
    (Suggested: the compact invoice style, e.g. `PHC2627-00001`.)
 3. Cashiers have `customer.write`, so they can turn on customer credit with no limit. Should only owners, admins and
-   managers be able to grant credit?
+   managers be able to grant credit? (Suggested: yes. Ask before P06.)
+4. An open amount with no due date counts as overdue from the day after its date. Is that right? (Matters for P06 sales.)
 
 ## Decisions log (short; details in ADRs or change records)
 | Date | Decision | Where |
@@ -74,7 +100,8 @@ system seed. To try the app locally:
 - No nav entries for later modules yet.
 - TopBar quick actions (New Sale, Purchase) are deferred until their pages exist.
 - `jsdom` is held at 27 (Node 22.14). `DataTable` uses TanStack Table v9.
-- E2E covers journeys 1–2 and switching between two organizations. `DataTable` sorting and paging are not tested in the UI.
+- E2E covers onboarding, catalog, inventory and parties (`tests/e2e/*.spec.ts`). `DataTable` sorting and paging are not
+  tested in the UI.
 - The 30-day session cookie is only extended by server actions, not by page views: someone who only browses must sign in
   again 30 days after the cookie was last set.
 - An admin who set a member's password still knows it if an owner later promotes that member to owner. The member should
