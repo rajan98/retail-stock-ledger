@@ -6,31 +6,31 @@ Exact versions are pinned in `package.json` during Phase 00 and recorded in the 
 
 | Concern | Choice | Pinned | Why / ADR |
 |---|---|---|---|
-| Framework | **Next.js (App Router)**, React Server Components + Server Actions | _Phase 00_ | Full-stack TS, one codebase |
-| Language | **TypeScript** (`strict`, `noUncheckedIndexedAccess`) | | |
-| Package manager | **pnpm** | | |
-| DB | **PostgreSQL** (Supabase-hosted, used as plain Postgres) | | [ADR-0003](../adr/0003-schema-rsl-and-prefix.md) |
-| ORM / migrations | **Drizzle ORM + drizzle-kit**, driver **postgres.js** | | [ADR-0002](../adr/0002-orm-drizzle.md) |
-| Auth | **Better Auth** (self-hosted, tables in our schema) behind `AuthProvider` | | [ADR-0005](../adr/0005-auth-better-auth-behind-adapter.md) |
-| Validation | **Zod** | | Shared client/server schemas |
-| UI | **Tailwind CSS** + **shadcn/ui** (Radix) + **lucide-react** icons | | |
-| Tables | **TanStack Table** | | One shared `DataTable` |
-| Forms | **React Hook Form** + `@hookform/resolvers/zod` | | |
-| Charts | **Recharts** via shadcn chart components | | |
-| URL state | **nuqs** (filters, pagination, tabs in the URL) | | Shareable report links |
-| Command palette / combobox | **cmdk** (via shadcn `Command`) | | Item search in POS |
-| Toasts | **sonner** | | |
-| Dates | **date-fns** + **@date-fns/tz** | | Store timezone logic |
-| Decimal math | **decimal.js** wrapped in `src/core/money` | | [ADR-0009](../adr/0009-money-as-decimal.md) |
-| Object storage | S3-compatible API via **aws4fetch** (Supabase Storage S3 endpoint now; GCS/R2/S3 later) | | [ADR-0006](../adr/0006-storage-s3-compatible-adapter.md) |
+| Framework | **Next.js (App Router)**, React Server Components + Server Actions | next 16.5.3, react 19.3.1 | Full-stack TS, one codebase. `cacheComponents` stays off (§7) |
+| Language | **TypeScript** (`strict`, `noUncheckedIndexedAccess`) | 5.9.3 | 7.x not yet used |
+| Package manager | **pnpm** | 10.28.2 (Node 22) | |
+| DB | **PostgreSQL** (Supabase-hosted, used as plain Postgres) | 17 | [ADR-0003](../adr/0003-schema-rsl-and-prefix.md) |
+| ORM / migrations | **Drizzle ORM + drizzle-kit**, driver **postgres.js** | orm 0.45.4, kit 0.31.11, postgres 4.4.0 | [ADR-0002](../adr/0002-orm-drizzle.md) |
+| Auth | **Better Auth** (self-hosted, tables in our schema) behind `AuthProvider` | _Phase 01_ | [ADR-0005](../adr/0005-auth-better-auth-behind-adapter.md) |
+| Validation | **Zod** | 4.6.7 | Shared client/server schemas |
+| UI | **Tailwind CSS** + **shadcn/ui** (Radix) + **lucide-react** icons | tailwind 4.3, shadcn 4.24.1 (`radix-nova`, `field` instead of `form`), lucide 1.98.0 | |
+| Tables | **TanStack Table** | 9.3.8 | One shared `DataTable` |
+| Forms | **React Hook Form** + `@hookform/resolvers/zod` | 7.94.0, resolvers 7.1.2 | |
+| Charts | **Recharts** via shadcn chart components | 3.11.3 | |
+| URL state | **nuqs** (filters, pagination, tabs in the URL) | 2.10.3 | Shareable report links |
+| Command palette / combobox | **cmdk** (via shadcn `Command`) | 1.1.1 | Item search in POS |
+| Toasts | **sonner** | 2.0.8 | |
+| Dates | **date-fns** + **@date-fns/tz** | 4.4.0, 1.5.0 | Store timezone logic |
+| Decimal math | **decimal.js** wrapped in `src/core/money` | 10.6.0 | [ADR-0009](../adr/0009-money-as-decimal.md) |
+| Object storage | S3-compatible API via **aws4fetch** (Supabase Storage S3 endpoint now; GCS/R2/S3 later) | _Phase 09_ | [ADR-0006](../adr/0006-storage-s3-compatible-adapter.md) |
 | Email | **Not in v1.** Later an HTTP email API adapter (Google likely) | | [ADR-0013](../adr/0013-admin-provisioned-accounts.md) |
-| Spreadsheet import/export | **SheetJS CE** (from cdn.sheetjs.com), **client-side only** | | No heavy server work on Workers |
+| Spreadsheet import/export | **SheetJS CE** (from cdn.sheetjs.com), **client-side only** | _Phase 08/10_ | No heavy server work on Workers |
 | Printing / PDF | Print-optimized HTML routes (A4 and 80 mm thermal CSS) → browser print / "Save as PDF" | | Works on every host |
-| IDs | **UUID v7** generated in app (`uuidv7` package) | | Time-sortable, portable |
+| IDs | **UUID v7** generated in app (`uuidv7` package) | 1.2.1 | Time-sortable, portable |
 | Logging | Small structured JSON logger over `console` (`src/core/logger`) | | Works on Workers + Node |
-| Unit/integration tests | **Vitest** (+ real Postgres in Docker for integration) | | |
-| E2E tests | **Playwright** | | |
-| Hosting | **Cloudflare Workers via `@opennextjs/cloudflare`** (+ Hyperdrive). Vercel- and Docker-compatible | | [ADR-0007](../adr/0007-hosting-cloudflare-opennext.md) |
+| Unit/integration tests | **Vitest** (+ real Postgres for integration: test project, CI container) | 5.1.2 | |
+| E2E tests | **Playwright** | 1.66.1 | |
+| Hosting | **Cloudflare Workers via `@opennextjs/cloudflare`** (+ Hyperdrive). Vercel- and Docker-compatible | opennext 1.21.2, wrangler 4.177.0 | [ADR-0007](../adr/0007-hosting-cloudflare-opennext.md) |
 | CI | GitHub Actions | | |
 
 **Forbidden dependencies:** `@supabase/*`, `next-on-pages`, native addons (`bcrypt`, `argon2` native, `sharp` at runtime),
@@ -106,7 +106,8 @@ src/
   modules/
     tenancy/ platform-admin/ catalog/ inventory/ parties/ purchasing/ sales/ cash/ analytics/ media/ data-import/
   components/
-    ui/             shadcn primitives (generated)
+    ui/             shadcn primitives (generated; import `cn` from the shadcn `cn` package)
+  lib/utils.ts      shadcn re-export of `cn` (generated)
     shared/         reusable app components (see 07-shared-code-registry.md)
     layout/         AppShell, TopBar, StoreSwitcher, SideNav, MobileNav
   hooks/            shared client hooks
@@ -186,7 +187,7 @@ Adding a vendor = add a new implementation file + a value for the selector env v
 - Reference data (units, settings registry) may use `React.cache()` per request. There is no cross-request in-memory cache (Workers are stateless).
 
 ## 8. Errors and logging
-- `AppError(code, message, { status, details })`. Codes: `UNAUTHENTICATED`, `FORBIDDEN`, `FEATURE_DISABLED`,
+- `AppError(code, message, { status, details })`. Codes: `UNAUTHENTICATED`, `FORBIDDEN`, `ORG_SUSPENDED`, `FEATURE_DISABLED`,
   `LIMIT_REACHED`, `NOT_FOUND`, `VALIDATION`, `CONFLICT`, `INSUFFICIENT_STOCK`, `PERIOD_LOCKED`, `INVALID_STATE`, `INTERNAL`.
 - Unknown errors are logged with `requestId` and returned as `INTERNAL` with no internals leaked.
 - The logger emits JSON lines: `{ level, msg, requestId, orgId, storeId, userId, ...fields }`.

@@ -1,0 +1,80 @@
+# Quality gates (docs/spec/08-testing-and-quality.md §4). All credentials here are throwaway values for the
+# job's own Postgres container; never put real secrets in this file.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # pnpm version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Bootstrap the database
+        env:
+          OWNER_URL: postgres://postgres:postgres@localhost:5432/postgres
+        run: |
+          set -euo pipefail
+          sed -e 's/<<MIGRATOR_PASSWORD>>/ci_migrator/g' -e 's/<<APP_PASSWORD>>/ci_app/g' \
+            db/bootstrap/00_rsl_bootstrap.sql | psql "$OWNER_URL" -v ON_ERROR_STOP=1
+          psql "$OWNER_URL" -v ON_ERROR_STOP=1 -f db/bootstrap/dev_isolation_fixture.sql
+
+      - run: pnpm lint
+
+      - run: pnpm typecheck
+
+      - run: pnpm db:migrate
+        env:
+          DATABASE_MIGRATOR_URL: postgres://rsl_migrator:ci_migrator@localhost:5432/postgres
+
+      # DATABASE_URL and DATABASE_MIGRATOR_URL stay unset here: the test guard refuses a shared database.
+      - run: pnpm test
+        env:
+          APP_ENV: local
+          DATABASE_URL_TEST: postgres://rsl_app:ci_app@localhost:5432/postgres
+          DATABASE_MIGRATOR_URL_TEST: postgres://rsl_migrator:ci_migrator@localhost:5432/postgres
+
+      # The builds need no runtime variables: the environment is validated on first request.
+      - run: pnpm build
+
+      - run: pnpm cf:build
