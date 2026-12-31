@@ -10,8 +10,8 @@
 | P00 Foundation | done | `phase/P00-foundation` | 2026-12-31 | Database verified. Owner ran `revoke create on schema public from public`. Merged to `main` |
 | P01 Auth, tenancy, shell | done | `phase/P01-auth-tenancy` | 2026-12-31 | Merged to `main` with P02 |
 | P02 Catalog | done | `phase/P02-catalog` | 2026-12-31 | Review findings fixed. 365 unit, component and integration tests and 11 E2E journeys pass. Merged to `main` |
-| P03 Inventory core | not started | | | |
-| P04 Parties and ledger | not started | | | |
+| P03 Inventory core | done | `phase/P03-inventory-core` | 2027-01-01 | Review findings fixed. 513 unit, component and integration tests and 20 E2E journeys pass. Pushed; not merged |
+| P04 Parties and ledger | in progress | `phase/P04-parties` | 2027-01-01 | Branched from P03 |
 | P05 Purchasing | not started | | | |
 | P06 Sales and invoicing | not started | | | |
 | P07 Cash and expenses | not started | | | |
@@ -21,18 +21,20 @@
 | P11 Hardening and go-live | not started | | | |
 
 ## Current task
-**P03 Inventory core** on branch `phase/P03-inventory-core`, starting from the
-[P02 handoff notes](phases/phase-02-catalog.md#handoff-notes). Lane B may run P09-T01..T03 in parallel.
+**P04 Parties and ledger** on branch `phase/P04-parties`, starting from the
+[P03 handoff notes](phases/phase-03-inventory-core.md#handoff-notes). Lane B may run P09-T01..T03 in parallel.
 
 ## Prerequisites (owner actions)
-Done on 2026-12-31: bootstrap SQL, `.env.local`, `revoke create on schema public from public`, migrations
-`0000`–`0008` and the system seed. To try the app locally:
+Done: bootstrap SQL, `.env.local`, `revoke create on schema public from public`, migrations `0000`–`0010` and the
+system seed. To try the app locally:
 1. Set `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env.local`, or type them when asked.
 2. `pnpm rsl:create-super-admin`, then `pnpm dev`, and sign in at `/login`.
-3. Create an organization and store in the platform console, then open the store's **Items** page.
+3. Create an organization and store in the platform console, then add items and enter **Stock → Opening stock**.
 
 ## Open questions (ask the user; move to "Decisions" when answered)
 1. Final production domain name. Does not block work: `NEXT_PUBLIC_SITE_URL` is configuration.
+2. Credit note numbers such as `PH/CN/26-27/00001` are 17 characters; GST allows 16. Shorten the format before P06?
+   (Suggested: the compact invoice style, e.g. `PHC2627-00001`.)
 
 ## Decisions log (short; details in ADRs or change records)
 | Date | Decision | Where |
@@ -65,7 +67,7 @@ Done on 2026-12-31: bootstrap SQL, `.env.local`, `revoke create on schema public
   `SECURITY DEFINER` functions. Re-check if it adds any.
 - CI runs only manually and has no E2E step. There are no deploy workflows or cron jobs.
 - `/api/health` is public and does not use `defineRoute()`.
-- No nav entries for later modules yet; mobile navigation is minimal (Dashboard, Overview, More).
+- No nav entries for later modules yet.
 - TopBar quick actions (New Sale, Purchase) are deferred until their pages exist.
 - `jsdom` is held at 27 (Node 22.14). `DataTable` uses TanStack Table v9.
 - E2E covers journeys 1–2 and switching between two organizations. `DataTable` sorting and paging are not tested in the UI.
@@ -80,6 +82,7 @@ Done on 2026-12-31: bootstrap SQL, `.env.local`, `revoke create on schema public
 - No self-service password reset or invitations until email is added (backlog).
 - Whoever sets an owner's password (the super admin) knows it and could enrol that owner's first PIN. Owners should change
   their password, then set the PIN ([ADR-0013](../adr/0013-admin-provisioned-accounts.md)).
-- Catalog: no low-stock filter or on-hand column until P03; `ItemCombobox` is not on a page until P05/P06; clearing a
-  price adds no history row (audit only); an organization unit's code and decimal rule can still change after items use
-  it (restrict in P03); aliases carry no `entry_visibility`, so internal bills must not create them (P05).
+- Catalog: `ItemCombobox` is not on a sales or purchase page until P05/P06; clearing a price adds no history row (audit
+  only); aliases carry no `entry_visibility`, so internal bills must not create them (P05).
+- Inventory: no dead-stock status until P08; `useAutosaveDraft` is not used yet (purchase bills, P05); posted documents
+  keep no `confirmNegative` flag beyond the audit log.

@@ -55,14 +55,14 @@ Target layout (entries arrive with their phases):
 
 - The nav is **config-driven** (`src/components/layout/nav-config.ts`): each entry has a route, icon, permission,
   entitlement and/or roles, and is hidden when one is missing. Hiding is not authorization.
-- **Current entries (P02):** Dashboard (`dashboard.view`), Overview (owners and admins), then section **Stock**: Items
-  (`catalog.read`) and Catalog setup (`catalog.write`), then Settings (`org.settings.manage`). Each phase adds its own
-  routes to `NAV_ITEMS`.
+- **Current entries (P03):** Dashboard (`dashboard.view`), Overview (owners and admins), then section **Stock**: Items
+  (`catalog.read`), Stock (`stock.read`), Adjustments (`stock.adjust`), Stock counts (`stock.count`) and Catalog setup
+  (`catalog.write`), then Settings (`org.settings.manage`). Each phase adds its own routes to `NAV_ITEMS`.
 - **Top bar (P01):** ☰ (phones), store switcher, restricted-view control, disabled global search (large screens), user
   menu (Change password, Platform console for the super admin, Log out). Quick actions (New Sale, Purchase) are deferred
   until their pages exist; notifications come later.
 - Mobile: the SideNav becomes a sheet (☰ or **More**). The bottom bar shows up to 3 entries marked `bottomBar` plus
-  **More**; today that is `Dashboard · Overview · Items · More` (target: `Dashboard · New Sale · Stock · More`).
+  **More**; today that is `Dashboard · Overview · Stock · More` (target: `Dashboard · New Sale · Stock · More`).
 - Settings pages have section tabs: Organization · Stores · Users · Preferences (`SectionTabs`, filtered by permission).
 - The platform console (`/platform`) has its own simple layout with tabs Organizations · Users · Audit (Usage in P08).
   Organization detail tabs: Overview · Entitlements · Stores · Members · Audit.

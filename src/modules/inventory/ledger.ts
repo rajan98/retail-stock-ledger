@@ -72,7 +72,7 @@ async function requireStore(tx: Tx, ctx: StockContext): Promise<StoreScope> {
 }
 
 /** Creates missing balance rows and locks them in item order, so concurrent postings cannot deadlock. */
-async function lockBalances(tx: Tx, scope: StoreScope, itemIds: string[]) {
+export async function lockBalances(tx: Tx, scope: { orgId: string; storeId: string }, itemIds: string[]) {
   const ids = [...itemIds].sort();
   await tx
     .insert(stockBalances)
@@ -173,8 +173,8 @@ async function writeEntries(
     ]),
   );
 
-  const short = new Set<string>();
   const rows: (typeof stockMovements.$inferInsert)[] = [];
+  const outward = new Set<string>();
   for (const entry of entries) {
     const { direction, qty, unitCost: givenCost, ...fields } = entry;
     const state = states.get(entry.itemId)!;
@@ -188,7 +188,7 @@ async function writeEntries(
     state.qty = next.qty;
     state.avgCost = next.avgCost;
     if (direction === "in") state.hasAverage = true;
-    else if (next.qty.lt(0)) short.add(entry.itemId);
+    else outward.add(entry.itemId);
 
     if (entry.reversesMovementId === null) {
       // "Last" is by business date, so a back-dated document does not replace a newer one.
@@ -218,12 +218,17 @@ async function writeEntries(
     });
   }
 
-  if (short.size > 0) {
+  // The policy applies to the document as a whole: items it leaves below zero, and lower than before.
+  const short = [...outward].filter((itemId) => {
+    const state = states.get(itemId)!;
+    return state.qty.lt(0) && state.qty.lt(state.balance.qtyOnHand);
+  });
+  if (short.length > 0) {
     await enforceNegativePolicy(
       tx,
       scope,
       new Map(
-        [...short].map((itemId) => [
+        short.map((itemId) => [
           itemId,
           {
             available: D(states.get(itemId)!.balance.qtyOnHand),

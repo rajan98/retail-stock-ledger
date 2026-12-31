@@ -3,8 +3,9 @@ import "server-only";
 import { and, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { recordAudit } from "@/core/audit";
 import { authAccounts, ledgerUnlocks, ownerPins, users } from "@/core/auth/schema";
-import { withTransaction, type Db, type Tx } from "@/core/db";
+import { withTransaction, type Db, type EntryVisibility, type Tx } from "@/core/db";
 import { orgEntitlements } from "@/core/entitlements/schema";
+import { AppError } from "@/core/errors";
 import { memberships } from "@/core/tenancy/schema";
 import type { EntryView, UnlockedView } from "./types";
 
@@ -137,4 +138,20 @@ export async function resolveEntryView(scope: LedgerScope): Promise<EntryView> {
   if (grant) return grant.view;
   if (scope.storeId) await revokeOnStoreSwitch(scope, scope.storeId);
   return "authorized";
+}
+
+/**
+ * Rechecks, inside the posting or cancelling transaction, that an internal document may still be written: the grant
+ * resolved when the request started may have been revoked meanwhile (spec 11 §2.4).
+ */
+export async function requireLedgerAccess(
+  tx: Tx,
+  ctx: Omit<LedgerScope, "db">,
+  entryVisibility: EntryVisibility,
+): Promise<void> {
+  if (entryVisibility !== "internal") return;
+  const grant = await findLiveGrant({ ...ctx, db: tx });
+  if (grant?.view !== "internal") {
+    throw new AppError("FORBIDDEN", "The restricted view has been locked. Unlock it again to continue.");
+  }
 }

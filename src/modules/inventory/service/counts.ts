@@ -1,22 +1,24 @@
 // Physical stock counts: create (snapshot) → enter quantities → post the differences → cancel (spec modules/inventory §2.6).
 import "server-only";
-import { and, asc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 import type { z } from "zod";
 import { recordAudit } from "@/core/audit";
+import { requireLedgerAccess } from "@/core/auth/ledger-access";
 import { requirePermission } from "@/core/auth/require-permission";
 import type { RequestContext } from "@/core/context";
 import { withTransaction, type Tx } from "@/core/db";
 import { brands, categories, items, units } from "@/core/db/schema";
-import { scopeEntryVisibility, scopeOrg, scopeStore } from "@/core/db/scope";
+import { scopeOrg, scopeStore } from "@/core/db/scope";
 import { assertTransition, DOC_TYPE_LABELS, entryClassFor } from "@/core/documents";
+import { assertDocumentVersion, lockStoreDocument, updateStoreDocument } from "@/core/documents/store-document";
 import { AppError } from "@/core/errors";
 import { D } from "@/core/money";
 import { nextDocumentNumber } from "@/core/numbering";
 import { assertDateOpen, assertDocDateAllowed } from "@/core/period-lock";
 import { categoryTree } from "@/modules/catalog";
-import { recordStockMovements, reverseStockForDocument, wholeQuantityError } from "../ledger";
+import { lockBalances, recordStockMovements, reverseStockForDocument, wholeQuantityError } from "../ledger";
 import { getStockOnHand } from "../queries/balances";
-import { stockBalances, stockCountLines, stockCounts } from "../schema";
+import { stockBalances, stockCountLines, stockCounts, stockMovements } from "../schema";
 import type { MovementInput } from "../types";
 import type {
   countCancelSchema,
@@ -72,28 +74,51 @@ async function scopedItems(tx: Tx, ctx: RequestContext, input: CountCreateInput)
   return found;
 }
 
-/** The count of the current store and view, locked until commit. */
-async function lockCount(tx: Tx, ctx: RequestContext, id: string): Promise<CountRow> {
-  const [count] = await tx
-    .select()
-    .from(stockCounts)
-    .where(and(scopeStore(stockCounts, ctx), scopeEntryVisibility(stockCounts, ctx), eq(stockCounts.id, id)))
-    .for("update");
-  if (!count) throw new AppError("NOT_FOUND", "Stock count not found.");
-  return count;
-}
-
-function assertVersion(count: CountRow, version: number): void {
-  if (count.version !== version) {
-    throw new AppError("CONFLICT", "This count was changed after you opened it. Reload the page and check it again.");
-  }
-}
+const lockCount = (tx: Tx, ctx: RequestContext, id: string): Promise<CountRow> =>
+  lockStoreDocument(tx, stockCounts, ctx, id, "Stock count");
 
 const updateCount = (tx: Tx, ctx: RequestContext, count: CountRow, values: Partial<typeof stockCounts.$inferInsert>) =>
-  tx
-    .update(stockCounts)
-    .set({ ...values, version: count.version + 1, updatedBy: ctx.userId })
-    .where(and(scopeStore(stockCounts, ctx), eq(stockCounts.id, count.id)));
+  updateStoreDocument(tx, stockCounts, ctx, count, values);
+
+/**
+ * Refuses lines that another count has corrected since they were counted, so one shortage is not applied twice, and
+ * lines of items that stopped tracking stock. Call with the balances locked.
+ */
+async function assertDifferencesApply(tx: Tx, ctx: RequestContext, count: CountRow, lineIds: string[]) {
+  const untracked = await tx
+    .select({ name: items.name })
+    .from(stockCountLines)
+    .innerJoin(items, eq(items.id, stockCountLines.itemId))
+    .where(and(inArray(stockCountLines.id, lineIds), eq(items.trackStock, false)));
+  if (untracked.length > 0) {
+    throw new AppError(
+      "VALIDATION",
+      `Stock is no longer tracked for ${untracked.map((i) => i.name).join(", ")}. Clear the counted quantity first.`,
+    );
+  }
+  const corrected = await tx
+    .selectDistinct({ name: items.name })
+    .from(stockCountLines)
+    .innerJoin(items, eq(items.id, stockCountLines.itemId))
+    .innerJoin(
+      stockMovements,
+      and(
+        scopeStore(stockMovements, ctx),
+        eq(stockMovements.itemId, stockCountLines.itemId),
+        inArray(stockMovements.movementType, ["count_in", "count_out"]),
+        ne(stockMovements.docId, count.id),
+        gt(stockMovements.createdAt, stockCountLines.countedAt),
+      ),
+    )
+    .where(inArray(stockCountLines.id, lineIds));
+  if (corrected.length > 0) {
+    throw new AppError(
+      "CONFLICT",
+      `Another count changed ${corrected.map((i) => i.name).join(", ")} after you counted. ` +
+        "Clear those quantities and count them again.",
+    );
+  }
+}
 
 const audit = (tx: Tx, ctx: RequestContext, count: CountRow, verb: string, summary: string, after?: unknown) =>
   recordAudit(tx, ctx, {
@@ -175,7 +200,7 @@ export async function saveCountEntries(ctx: RequestContext, input: CountEntriesI
       { ...ctx, db: tx },
       lines.map((line) => line.itemId),
     );
-    const now = new Date();
+    const now = sql`now()`;
     for (const line of lines) {
       const counted = entries.get(line.id)!;
       const expected = counted === null ? null : (onHand.get(line.itemId)?.qtyOnHand ?? "0");
@@ -209,7 +234,8 @@ export async function postCount(
   return withTransaction(ctx, async (tx) => {
     const count = await lockCount(tx, ctx, input.id);
     assertTransition(count.status, "posted", DOC_TYPE_LABELS.stock_count);
-    assertVersion(count, input.version);
+    assertDocumentVersion(count, input.version);
+    await requireLedgerAccess(tx, ctx, count.entryVisibility);
     await assertDateOpen(tx, ctx, count.countDate);
     await assertDocDateAllowed({ ...ctx, db: tx }, count.countDate);
 
@@ -220,6 +246,19 @@ export async function postCount(
       .orderBy(asc(stockCountLines.itemId));
     if (counted.length === 0) throw new AppError("VALIDATION", "Enter at least one counted quantity first.");
     const changed = counted.filter((line) => !D(line.differenceQty!).isZero());
+    if (changed.length > 0) {
+      await lockBalances(
+        tx,
+        { orgId: ctx.orgId, storeId: ctx.storeId! },
+        changed.map((line) => line.itemId),
+      );
+      await assertDifferencesApply(
+        tx,
+        ctx,
+        count,
+        changed.map((line) => line.id),
+      );
+    }
 
     const balances = changed.length
       ? await tx
@@ -292,7 +331,8 @@ export async function cancelCount(ctx: RequestContext, input: z.output<typeof co
   await withTransaction(ctx, async (tx) => {
     const count = await lockCount(tx, ctx, input.id);
     assertTransition(count.status, "cancelled", DOC_TYPE_LABELS.stock_count);
-    assertVersion(count, input.version);
+    assertDocumentVersion(count, input.version);
+    await requireLedgerAccess(tx, ctx, count.entryVisibility);
     await assertDateOpen(tx, ctx, count.countDate);
     await reverseStockForDocument(tx, ctx, "stock_count", count.id, { confirmNegative: input.confirmNegative });
     await updateCount(tx, ctx, count, {
@@ -312,7 +352,7 @@ export async function deleteCount(ctx: RequestContext, input: z.output<typeof co
   await withTransaction(ctx, async (tx) => {
     const count = await lockCount(tx, ctx, input.id);
     if (count.status !== "draft") throw new AppError("INVALID_STATE", "Only a draft stock count can be deleted.");
-    assertVersion(count, input.version);
+    assertDocumentVersion(count, input.version);
     await tx.delete(stockCounts).where(and(scopeStore(stockCounts, ctx), eq(stockCounts.id, count.id)));
     await audit(tx, ctx, count, "delete", `Deleted the draft stock count of ${count.countDate}`);
   });

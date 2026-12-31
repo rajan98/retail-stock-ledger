@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { QtyInput } from "@/components/shared/form/decimal-inputs";
@@ -34,7 +34,15 @@ const SHOWN = 100;
 
 const savedText = (line: CountEntryLine) => (line.countedQty === null ? "" : D(line.countedQty).toFixed());
 
-/** Entry mode of a draft count: one large field per item, saved in batches. Only changed entries are sent. */
+/** Quiet time after leaving a field before it is saved. */
+const AUTOSAVE_MS = 800;
+
+const entryOf = ([lineId, value]: [string, string]) => ({ lineId, countedQty: value || null });
+
+/**
+ * Entry mode of a draft count: one large field per item. Each entry is saved shortly after leaving its field, so the
+ * expected quantity is the stock at counting time; only changed entries are sent.
+ */
 export function CountEntry({ tenant, countId, lines }: CountEntryProps) {
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [query, setQuery] = useState("");
@@ -42,6 +50,10 @@ export function CountEntry({ tenant, countId, lines }: CountEntryProps) {
   const [limit, setLimit] = useState(SHOWN);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const editsRef = useRef(edits);
+  const focused = useRef<string | null>(null);
+  const busy = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const unsaved = Object.keys(edits).length;
   const counted = lines.filter((line) => (edits[line.lineId] ?? savedText(line)) !== "").length;
 
@@ -51,6 +63,7 @@ export function CountEntry({ tenant, countId, lines }: CountEntryProps) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   const term = query.trim().toLowerCase();
   const matching = lines.filter(
@@ -60,49 +73,71 @@ export function CountEntry({ tenant, countId, lines }: CountEntryProps) {
   );
   const shown = matching.slice(0, limit);
 
+  const update = (next: (current: Record<string, string>) => Record<string, string>) => {
+    editsRef.current = next(editsRef.current);
+    setEdits(editsRef.current);
+  };
+
   const change = (line: CountEntryLine, value: string) =>
-    setEdits((current) => {
+    update((current) => {
       const next = { ...current, [line.lineId]: value };
       if (value === savedText(line)) delete next[line.lineId];
       return next;
     });
 
-  const save = async () => {
-    setError(null);
-    const entries = Object.entries(edits).map(([lineId, value]) => ({ lineId, countedQty: value || null }));
-    const batches = Array.from({ length: Math.ceil(entries.length / BATCH) }, (_, i) =>
-      entries.slice(i * BATCH, (i + 1) * BATCH),
-    );
-    if (!batches.every((batch) => countEntriesSchema.safeParse({ countId, entries: batch }).success)) {
-      setError("Please check the quantities: use up to 3 decimals.");
-      return;
-    }
+  /** Saves the changed entries; `all` includes the field being typed in (the Save button). */
+  const save = async (all: boolean) => {
+    clearTimeout(timer.current);
+    if (busy.current) return schedule();
+    const changed = Object.entries(editsRef.current).filter(([lineId]) => all || lineId !== focused.current);
+    // A half-typed or invalid value waits; the Save button reports it.
+    const valid = changed
+      .map(entryOf)
+      .filter((entry) => countEntriesSchema.safeParse({ countId, entries: [entry] }).success);
+    if (all && valid.length < changed.length) setError("Please check the quantities: use up to 3 decimals.");
+    else setError(null);
+    if (valid.length === 0) return;
+
+    busy.current = true;
     setSaving(true);
-    for (const batch of batches) {
-      const result = await saveCountEntriesAction(tenant, { countId, entries: batch });
-      if (!result.ok) {
-        setError(result.error.message);
-        toast.error(result.error.message);
-        setSaving(false);
-        return;
+    try {
+      for (let at = 0; at < valid.length; at += BATCH) {
+        const batch = valid.slice(at, at + BATCH);
+        const result = await saveCountEntriesAction(tenant, { countId, entries: batch });
+        if (!result.ok) {
+          setError(result.error.message);
+          toast.error(result.error.message);
+          return;
+        }
+        // Entries changed while saving stay unsaved.
+        update((current) => {
+          const next = { ...current };
+          for (const { lineId, countedQty } of batch) if (next[lineId] === (countedQty ?? "")) delete next[lineId];
+          return next;
+        });
       }
-      // Entries typed while saving stay unsaved.
-      setEdits((current) => {
-        const next = { ...current };
-        for (const { lineId, countedQty } of batch) if (next[lineId] === (countedQty ?? "")) delete next[lineId];
-        return next;
-      });
+      if (all) toast.success("Counts saved.");
+    } catch {
+      setError("Could not save. Check your connection; your entries are kept.");
+    } finally {
+      busy.current = false;
+      setSaving(false);
     }
-    setSaving(false);
-    toast.success("Counts saved.");
   };
+
+  function schedule() {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => void save(false), AUTOSAVE_MS);
+  }
 
   /** Enter moves to the next item, so counting needs no other taps. */
   const next = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Enter") return;
     event.preventDefault();
     const fields = [...document.querySelectorAll<HTMLInputElement>("input[data-count-qty]")];
-    fields[fields.indexOf(event.currentTarget) + 1]?.focus();
+    const target = fields[fields.indexOf(event.currentTarget) + 1];
+    if (target) target.focus();
+    else event.currentTarget.blur();
   };
 
   return (
@@ -147,6 +182,13 @@ export function CountEntry({ tenant, countId, lines }: CountEntryProps) {
                 value={edits[line.lineId] ?? savedText(line)}
                 onChange={(event) => change(line, event.target.value)}
                 onKeyDown={next}
+                onFocus={() => {
+                  focused.current = line.lineId;
+                }}
+                onBlur={() => {
+                  focused.current = null;
+                  if (line.lineId in editsRef.current) schedule();
+                }}
               />
               <span className="w-10 text-sm text-muted-foreground">{line.unitCode}</span>
             </li>
@@ -162,7 +204,7 @@ export function CountEntry({ tenant, countId, lines }: CountEntryProps) {
         <p className="mr-auto text-sm text-muted-foreground" aria-live="polite">
           {counted} of {lines.length} counted · {unsaved === 0 ? "all saved" : `${unsaved} unsaved`}
         </p>
-        <Button disabled={unsaved === 0 || saving} onClick={() => void save()}>
+        <Button disabled={unsaved === 0 || saving} onClick={() => void save(true)}>
           {saving ? "Saving…" : "Save counts"}
         </Button>
       </div>

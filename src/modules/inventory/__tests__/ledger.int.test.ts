@@ -220,6 +220,17 @@ describe("negative stock policy", () => {
     await setPolicy(undefined);
   });
 
+  it("checks the negative stock policy against the document's final quantity", async () => {
+    await setPolicy("block");
+    const item = await newItem();
+    await record([
+      { itemId: item, movementType: "adjustment_out", qty: "5" },
+      { itemId: item, movementType: "purchase", qty: "10", unitCost: "4" },
+    ]);
+    expect(await balance(item)).toMatchObject({ qtyOnHand: "5.000", avgCost: "4.000000" });
+    await setPolicy(undefined);
+  });
+
   it("lets exactly one of two parallel postings take the last unit", async () => {
     await setPolicy("block");
     const item = await newItem();

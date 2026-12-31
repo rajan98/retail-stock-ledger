@@ -42,6 +42,11 @@ const current = vi.hoisted(() => ({ userId: null as string | null }));
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// Internal views are faked here without a PIN unlock; the recheck itself is tested in tenancy's ledger-access tests.
+vi.mock("@/core/auth/ledger-access", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/core/auth/ledger-access")>()),
+  requireLedgerAccess: vi.fn(),
+}));
 vi.mock("@/core/auth/provider", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/core/auth/provider")>();
   const getSession = async (): Promise<AuthSession | null> =>
@@ -356,6 +361,16 @@ describe("negative stock", () => {
       details: { canConfirm: false },
     });
     await setPolicy(undefined);
+  });
+});
+
+describe("parallel requests", () => {
+  it("lets exactly one of two parallel posts of a draft succeed", async () => {
+    const item = await newItem();
+    const draft = await createAdjustment(ctx, input([{ itemId: item, qty: "2", unitCost: "5" }]));
+    const results = await Promise.allSettled([postAdjustment(ctx, draft), postAdjustment(ctx, draft)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect((await onHand(item))!.qtyOnHand).toBe("2.000");
   });
 });
 

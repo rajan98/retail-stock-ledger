@@ -11,7 +11,8 @@
 |---|---|---|---|---|---|
 | `findLiveGrant`, `resolveEntryView` | `src/core/auth/ledger-access.ts` | Live restricted-view grant of the exact scope; sets `ctx.entryView`; a store request revokes the session's grant for another scope | context, ledger services | 01 | done |
 | `containsPattern(search)` | `src/core/db/like.ts` | **The only** `ILIKE` escaping: finds user text literally anywhere | tenancy and platform-admin queries, search | 01 | done |
-| `requireLedgerAccess` | `src/core/auth/ledger-access.ts` | Require a grant for a purpose (complete export, reconciliation, writes) | document phases | 03+ | planned |
+| `requireLedgerAccess(tx, ctx, visibility)` | `src/core/auth/ledger-access.ts` | Recheck the owner's grant inside the transaction that posts or cancels an internal document | document services | 03 | done |
+| `lockStoreDocument()`, `assertDocumentVersion()`, `updateStoreDocument()` | `src/core/documents/store-document.ts` | Row lock, optimistic lock and versioned update of store documents | adjustments, counts, purchasing, sales | 03 | done |
 | `scopeEntryVisibility(table, ctx)` | `src/core/db/scope.ts` | Restrict rows to `ctx.entryView`. **Mandatory** on tables with `entry_visibility` | entry queries, audit | 01 | done |
 | `resolveStoreProfile()`, `storeProfileOverridesSchema`, `CATALOG_COLUMNS`, `DASHBOARD_CARDS` | `src/core/settings/store-profile.ts` | Merge presets and store overrides (`{ columns, fieldLabels, dashboardCards }`) | settings, catalog, dashboard | 01 | done |
 | `env`, `getEnv()`, `parseEnv()` | `src/core/env/env.ts` | Zod-validated environment accessor, parsed on first use (works on Vercel + Node) | everything | 00 | done |
@@ -88,7 +89,7 @@
 | `reverseStockForDocument(tx, ctx, docType, docId)` | inventory | Mirror movements on cancel | all cancels | 03 | done |
 | `getStockOnHand(ctx, itemIds)` | inventory | Current qty and avg (blended: hide avg for `findItemsWithHiddenMovements` in partial views) | POS, purchase, reports | 03 | done |
 | `listItemMovements`, `listDocumentMovements`, `findItemsWithHiddenMovements` | inventory | Movements within the entry view | stock card, document ledger tabs | 03 | done |
-| `searchItemsWithStock(ctx, q, opts)` | inventory | `searchItems` + stock on hand (current store only) | ItemCombobox after P03 | 03 | planned |
+| `searchItemsWithStock(ctx, q, opts)`, `searchItemsWithStockAction` | inventory | `searchItems` + stock on hand (current store only) | ItemCombobox | 03 | done |
 | `updatePreferences(ctx, input)` | catalog (`service/preferences.ts`) | `updateSettings` plus catalog reindex when alias noise words change | preferences page | 02 | done |
 | `lockBaseUnits(tx, ctx, itemIds)` | catalog | Mark items whose base unit can no longer change | inventory ledger | 02 | done |
 | `reconcileBalances(ctx, storeId, { apply })` | inventory | Rebuild balances from movements (`pnpm rsl:reconcile-stock`) | script, admin | 03 | done |
@@ -127,12 +128,12 @@
 | `ItemCombobox` | `src/components/shared/item-combobox.tsx` | Fuzzy item search with price (stock from P03), keyboard-first; search function passed as a prop | 02 | done |
 | `OptionSelect` | `src/components/shared/form/option-select.tsx` | Full-width select over `{ value, label }` with an optional "none" entry | 02 | done |
 | `SupplierCombobox`, `CustomerCombobox` (with quick-add) | `src/components/shared/party-combobox.tsx` | Party pickers | 04 | planned |
-| `DocumentLinesEditor` | `src/components/shared/document/lines-editor.tsx` | **One** line grid for all documents, configured by a column set | 03 | planned |
-| `DocumentTotalsPanel` | `src/components/shared/document/totals-panel.tsx` | Totals + GST breakup + round-off (uses `computeDocumentTotals`) | 03 | planned |
-| `DocumentActionsBar`, `DocumentStatusHeader`, `LedgerEffectsTab`, `AuditTab` | `src/components/shared/document/` | Document view chrome | 03 | planned |
+| `DocumentLinesEditor`, `lineColumns` | `src/components/shared/document/lines-editor.tsx` | **One** line grid for all documents, configured by a column set | 03 | done |
+| `DocumentTotalsPanel` | `src/components/shared/document/totals-panel.tsx` | Totals + GST breakup + round-off (uses `computeDocumentTotals`) | 03 | done |
+| `DocumentActionsBar`, `DocumentStatusHeader`, `LedgerEffectsTab`, `AuditTab` (data: `core/audit/queries.ts#listEntityAudit`) | `src/components/shared/document/` | Document view chrome | 03 | done |
 | `PaymentSplitInput` | `src/components/shared/payment-split-input.tsx` | Multi-mode payments (sales, receipts, supplier payments) | 04 | planned |
 | `AllocationGrid` | `src/components/shared/allocation-grid.tsx` | Allocate an amount to open bills or sales (FIFO autofill) | 04 | planned |
-| `DateRangePicker` (presets: today, yesterday, this week, month, FY) | `src/components/shared/date-range-picker.tsx` | Filters | 03 | planned |
+| `DateRangePicker` (presets: today, yesterday, this week, month, FY) | `src/components/shared/date-range-picker.tsx` | Filters | 03 | done |
 | `ExportButton` | `src/components/shared/export-button.tsx` | CSV/XLSX export of the current table query | 08 | planned |
 | `KpiCard`, `ChartCard`, `TrendChart`, `BarList` | `src/components/shared/charts/` | Dashboards | 08 | planned |
 | `PrintLayout` (A4/thermal), `InvoiceTemplate` | `src/components/shared/print/` | Printing | 06 | planned |
@@ -144,5 +145,5 @@
 |---|---|---|---|---|
 | `useActionForm({ schema, action, defaultValues… })` | `src/hooks/use-action-form.ts` | RHF + Zod + server action + field errors + toasts | 01 | done |
 | `useHotkeys` | `src/hooks/use-hotkeys.ts` | Keyboard shortcuts (POS) | 06 | planned |
-| `useAutosaveDraft` | `src/hooks/use-autosave-draft.ts` | Draft autosave | 03 | planned |
+| `useAutosaveDraft` | `src/hooks/use-autosave-draft.ts` | Draft autosave to the server (never browser storage) | 03 | done |
 | `useStoreContext()`, `StoreContextProvider` | `src/hooks/use-store-context.ts` | Current org, store, permissions, entitlements on the client (tenant shell only) | 01 | done |

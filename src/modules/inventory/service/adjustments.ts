@@ -3,10 +3,12 @@ import "server-only";
 import { and, asc, eq } from "drizzle-orm";
 import { recordAudit } from "@/core/audit";
 import { requirePermission } from "@/core/auth/require-permission";
+import { requireLedgerAccess } from "@/core/auth/ledger-access";
 import type { RequestContext } from "@/core/context";
 import { withTransaction, type Tx } from "@/core/db";
-import { scopeEntryVisibility, scopeStore } from "@/core/db/scope";
+import { scopeStore } from "@/core/db/scope";
 import { assertTransition, DOC_TYPE_LABELS, entryClassFor, type DocType } from "@/core/documents";
+import { assertDocumentVersion, lockStoreDocument, updateStoreDocument } from "@/core/documents/store-document";
 import { AppError } from "@/core/errors";
 import { D } from "@/core/money";
 import { QTY_INPUT } from "@/core/money/input";
@@ -35,24 +37,8 @@ function authorizeWrite(ctx: RequestContext) {
   return { storeId: ctx.storeId, entryVisibility: entryClassFor(ctx) };
 }
 
-/** The adjustment of this store and view, row-locked until commit. */
-async function lockAdjustment(tx: Tx, ctx: RequestContext, id: string): Promise<Adjustment> {
-  const [row] = await tx
-    .select()
-    .from(stockAdjustments)
-    .where(
-      and(scopeStore(stockAdjustments, ctx), scopeEntryVisibility(stockAdjustments, ctx), eq(stockAdjustments.id, id)),
-    )
-    .for("update");
-  if (!row) throw new AppError("NOT_FOUND", "Stock adjustment not found.");
-  return row;
-}
-
-function assertVersion(row: Adjustment, version: number) {
-  if (row.version !== version) {
-    throw new AppError("CONFLICT", "This document was changed by someone else. Reload and try again.");
-  }
-}
+const lockAdjustment = (tx: Tx, ctx: RequestContext, id: string): Promise<Adjustment> =>
+  lockStoreDocument(tx, stockAdjustments, ctx, id, "Stock adjustment");
 
 function assertDraft(row: Adjustment) {
   if (row.status !== "draft") assertTransition(row.status, "draft", labelOf(row.reason));
@@ -156,20 +142,14 @@ export async function updateAdjustment(
   return withTransaction(ctx, async (tx) => {
     const current = await lockAdjustment(tx, ctx, input.id);
     assertDraft(current);
-    assertVersion(current, input.version);
+    assertDocumentVersion(current, input.version);
     await assertDocDateAllowed({ ...ctx, db: tx }, input.adjustmentDate);
     const lines = await buildLines(tx, ctx, input.reason, input.lines);
-    const version = current.version + 1;
-    await tx
-      .update(stockAdjustments)
-      .set({
-        adjustmentDate: input.adjustmentDate,
-        reason: input.reason,
-        notes: input.notes,
-        version,
-        updatedBy: ctx.userId,
-      })
-      .where(and(scopeStore(stockAdjustments, ctx), eq(stockAdjustments.id, current.id)));
+    const version = await updateStoreDocument(tx, stockAdjustments, ctx, current, {
+      adjustmentDate: input.adjustmentDate,
+      reason: input.reason,
+      notes: input.notes,
+    });
     await tx.delete(stockAdjustmentLines).where(eq(stockAdjustmentLines.adjustmentId, current.id));
     await insertLines(tx, current.id, lines);
     await recordAudit(tx, ctx, {
@@ -190,7 +170,7 @@ export async function deleteAdjustment(ctx: RequestContext, input: AdjustmentRef
   await withTransaction(ctx, async (tx) => {
     const current = await lockAdjustment(tx, ctx, input.id);
     assertDraft(current);
-    assertVersion(current, input.version);
+    assertDocumentVersion(current, input.version);
     await tx
       .delete(stockAdjustments)
       .where(and(scopeStore(stockAdjustments, ctx), eq(stockAdjustments.id, current.id)));
@@ -218,7 +198,8 @@ export async function postAdjustment(
     const current = await lockAdjustment(tx, ctx, input.id);
     const label = labelOf(current.reason);
     assertTransition(current.status, "posted", label);
-    assertVersion(current, input.version);
+    assertDocumentVersion(current, input.version);
+    await requireLedgerAccess(tx, ctx, current.entryVisibility);
     const date = current.adjustmentDate;
     await assertDocDateAllowed({ ...ctx, db: tx }, date);
     await assertDateOpen(tx, ctx, date);
@@ -261,18 +242,12 @@ export async function postAdjustment(
         confirmNegative: input.confirmNegative,
       },
     );
-    const version = current.version + 1;
-    await tx
-      .update(stockAdjustments)
-      .set({
-        status: "posted",
-        docNumber: number,
-        postedAt: new Date(),
-        postedBy: ctx.userId,
-        version,
-        updatedBy: ctx.userId,
-      })
-      .where(and(scopeStore(stockAdjustments, ctx), eq(stockAdjustments.id, current.id)));
+    const version = await updateStoreDocument(tx, stockAdjustments, ctx, current, {
+      status: "posted",
+      docNumber: number,
+      postedAt: new Date(),
+      postedBy: ctx.userId,
+    });
     await recordAudit(tx, ctx, {
       action: "stock_adjustment.post",
       entityType: ENTITY,
@@ -295,22 +270,18 @@ export async function cancelAdjustment(
     const current = await lockAdjustment(tx, ctx, input.id);
     const label = labelOf(current.reason);
     assertTransition(current.status, "cancelled", label);
-    assertVersion(current, input.version);
+    assertDocumentVersion(current, input.version);
+    await requireLedgerAccess(tx, ctx, current.entryVisibility);
     await assertDateOpen(tx, ctx, current.adjustmentDate);
     await reverseStockForDocument(tx, ctx, docTypeOf(current.reason), current.id, {
       confirmNegative: input.confirmNegative,
     });
-    await tx
-      .update(stockAdjustments)
-      .set({
-        status: "cancelled",
-        cancelledAt: new Date(),
-        cancelledBy: ctx.userId,
-        cancelReason: input.reason,
-        version: current.version + 1,
-        updatedBy: ctx.userId,
-      })
-      .where(and(scopeStore(stockAdjustments, ctx), eq(stockAdjustments.id, current.id)));
+    await updateStoreDocument(tx, stockAdjustments, ctx, current, {
+      status: "cancelled",
+      cancelledAt: new Date(),
+      cancelledBy: ctx.userId,
+      cancelReason: input.reason,
+    });
     await recordAudit(tx, ctx, {
       action: "stock_adjustment.cancel",
       entityType: ENTITY,

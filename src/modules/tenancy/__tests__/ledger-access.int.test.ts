@@ -2,7 +2,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { auditLogs } from "@/core/audit/schema";
-import { resolveEntryView } from "@/core/auth/ledger-access";
+import { requireLedgerAccess, resolveEntryView } from "@/core/auth/ledger-access";
 import { getAuth, type AuthSession } from "@/core/auth/provider";
 import { authAccounts, authSessions, ledgerUnlocks, ownerPins } from "@/core/auth/schema";
 import type { RequestContext, UserContext } from "@/core/context";
@@ -160,6 +160,17 @@ describe("grants", () => {
   beforeEach(async () => {
     await enable(true);
     await unlock(owner);
+  });
+
+  it("is rechecked when an internal document is posted", async () => {
+    const ctx = await ctxFor(owner);
+    const recheck = () => getDb().transaction((tx) => requireLedgerAccess(tx, ctx, "internal"));
+    await recheck();
+    await lockLedger(ctx);
+    // The request context still says internal; the transaction sees the revocation.
+    expect(ctx.entryView).toBe("internal");
+    await expect(recheck()).rejects.toEqual(failed("FORBIDDEN"));
+    await getDb().transaction((tx) => requireLedgerAccess(tx, ctx, "authorized"));
   });
 
   it("unlocks exactly one store for one session for 10 minutes", async () => {

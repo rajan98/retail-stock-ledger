@@ -11,7 +11,7 @@ import { newId } from "@/core/ids";
 import { setSetting } from "@/core/settings";
 import { assertLedgerInvariants } from "../../../../tests/helpers/ledger-invariants";
 import { truncateRsl } from "../../../../tests/integration/test-db";
-import { units } from "../../catalog/schema";
+import { units, items } from "../../catalog/schema";
 import { createItem, setItemActive } from "../../catalog/service/items";
 import { createCategory } from "../../catalog/service/masters";
 import { categorySchema, itemCreateSchema } from "../../catalog/validators";
@@ -19,16 +19,23 @@ import { createMember, createStore } from "../../tenancy/service";
 import { createSuperAdmin, memberInput, setupOrg, storeInput, userContext } from "../../tenancy/__tests__/fixtures";
 import { cancelCountAction, createCountAction, postCountAction, saveCountEntriesAction } from "../count-actions";
 import { recordStockMovements } from "../ledger";
-import { getStockOnHand } from "../queries/balances";
+import { getStockOnHand, reconcileBalances } from "../queries/balances";
 import { getCount, listCounts } from "../queries/counts";
 import { listDocumentMovements } from "../queries/movements";
+import { getItemStockCard } from "../queries/stock";
+import { createAdjustment, postAdjustment } from "../service/adjustments";
 import { cancelCount, createCount, deleteCount, postCount, saveCountEntries, surplusUnitCost } from "../service/counts";
-import { countCreateSchema } from "../validators";
+import { adjustmentSchema, countCreateSchema } from "../validators";
 
 const current = vi.hoisted(() => ({ userId: null as string | null }));
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+// Internal views are faked here without a PIN unlock; the recheck itself is tested in tenancy's ledger-access tests.
+vi.mock("@/core/auth/ledger-access", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/core/auth/ledger-access")>()),
+  requireLedgerAccess: vi.fn(),
+}));
 vi.mock("@/core/auth/provider", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/core/auth/provider")>();
   const getSession = async (): Promise<AuthSession | null> =>
@@ -268,6 +275,55 @@ describe("count lifecycle", () => {
     await postCount(owner, { ...(await ref(id)), confirmNegative: true });
     expect(await onHand(x)).toBe("-2.000");
     await assertLedgerInvariants(owner.storeId!);
+  });
+
+  it("does not apply a shortage twice when two counts overlap", async () => {
+    const x = await newItem();
+    await buy(x, "10", "10");
+    const first = await createCount(owner, custom([x]));
+    const second = await createCount(owner, custom([x]));
+    await enter(first.id, { [x]: "8" });
+    await enter(second.id, { [x]: "8" });
+    await postCount(owner, await ref(first.id));
+    await expect(postCount(owner, await ref(second.id))).rejects.toMatchObject({ code: "CONFLICT" });
+    // Counted again after the correction, the second count has nothing to change.
+    await enter(second.id, { [x]: null });
+    await enter(second.id, { [x]: "8" });
+    await postCount(owner, await ref(second.id));
+    expect(await onHand(x)).toBe("8.000");
+  });
+
+  it("refuses differences of items that stopped tracking stock", async () => {
+    const x = await newItem();
+    await buy(x, "2", "10");
+    const { id } = await createCount(owner, custom([x]));
+    await enter(id, { [x]: "1" });
+    await getDb().update(items).set({ trackStock: false }).where(eq(items.id, x));
+    await expect(postCount(owner, await ref(id))).rejects.toMatchObject({ code: "VALIDATION" });
+  });
+
+  it("keeps the stock card right through opening stock, an adjustment and a count", async () => {
+    const x = await newItem();
+    for (const [reason, direction, qty, unitCost] of [
+      ["opening", "in", "10", "20"],
+      ["damage", "out", "2", ""],
+    ] as const) {
+      const lines = [{ itemId: x, direction, qty, unitId: pcs, unitCost }];
+      const draft = await createAdjustment(owner, adjustmentSchema.parse({ adjustmentDate: today, reason, lines }));
+      await postAdjustment(owner, draft);
+    }
+    const { id } = await createCount(owner, custom([x]));
+    await enter(id, { [x]: "7" });
+    await postCount(owner, await ref(id));
+
+    const card = (await getItemStockCard(owner, x))!;
+    expect(card.stock).toMatchObject({ qtyOnHand: "7.000", avgCost: "20.000000", stockValue: "140.00" });
+    expect([...card.movements.rows].reverse().map((m) => [m.balanceQtyAfter, m.value])).toEqual([
+      ["10.000", "200.00"],
+      ["8.000", "40.00"],
+      ["7.000", "20.00"],
+    ]);
+    expect(await reconcileBalances(owner, owner.storeId!)).toEqual([]);
   });
 
   it("asks before a cancellation takes stock below zero", async () => {
