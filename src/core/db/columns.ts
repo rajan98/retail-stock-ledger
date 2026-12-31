@@ -73,3 +73,10 @@ export const docColumns = () => ({
 
 /** Optimistic locking counter for masters and drafts (`WHERE version = $expected`). */
 export const versionColumn = () => integer("version").notNull().default(1);
+
+/** Visibility class of an entry (spec 11 §5). Chosen at creation and never changed. */
+export const ENTRY_VISIBILITIES = ["authorized", "internal"] as const;
+export type EntryVisibility = (typeof ENTRY_VISIBILITIES)[number];
+export const entryVisibility = () => enumText("entry_visibility", ENTRY_VISIBILITIES).notNull().default("authorized");
+export const entryVisibilityCheck = (constraintName: string, column: AnyPgColumn) =>
+  enumCheck(constraintName, column, ENTRY_VISIBILITIES);

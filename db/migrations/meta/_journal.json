@@ -15,6 +15,20 @@
       "when": 1798723881150,
       "tag": "0001_rsl_schema_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798728191739,
+      "tag": "0002_rsl_identity_tenancy",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798728194719,
+      "tag": "0003_rsl_identity_tenancy_triggers",
+      "breakpoints": true
     }
   ]
 }

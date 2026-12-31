@@ -34,6 +34,8 @@ export default defineConfig({
           include: ["src/**/*.int.test.ts", "tests/integration/**/*.int.test.ts"],
           globalSetup: ["tests/integration/global-setup.ts"],
           setupFiles: ["tests/integration/setup-env.ts"],
+          // Inlined so tests can mock the Next.js modules Better Auth imports.
+          server: { deps: { inline: [/better-auth/] } },
           fileParallelism: false,
           testTimeout: 30_000,
           hookTimeout: 60_000,

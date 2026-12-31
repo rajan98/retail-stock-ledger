@@ -5,8 +5,11 @@ import "server-only";
 export { getDb, type Db } from "./client";
 export {
   DOC_STATUSES,
+  ENTRY_VISIBILITIES,
   bizDate,
   docColumns,
+  entryVisibility,
+  entryVisibilityCheck,
   enumCheck,
   enumText,
   factor,
@@ -19,5 +22,6 @@ export {
   ts,
   versionColumn,
   type DocStatus,
+  type EntryVisibility,
 } from "./columns";
 export { withTransaction, type Tx } from "./tx";
