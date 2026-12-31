@@ -7,7 +7,7 @@
 
 | Phase | Status | Branch / lane | Last updated | Notes |
 |---|---|---|---|---|
-| P00 Foundation | not started | | | |
+| P00 Foundation | in progress | `phase/P00-foundation` | 2026-12-31 | |
 | P01 Auth, tenancy, shell | not started | | | |
 | P02 Catalog | not started | | | |
 | P03 Inventory core | not started | | | |
@@ -21,7 +21,7 @@
 | P11 Hardening and go-live | not started | | | |
 
 ## Current task
-_None. Next: **P00-T01**._
+**P00 Foundation**: in progress (T01 done; T02–T04 split across parallel units, [plan §8](development-plan.md#8-parallel-subagents-inside-a-phase)).
 
 ## Prerequisites (owner actions)
 | Needed for | Action |
@@ -31,13 +31,13 @@ _None. Next: **P00-T01**._
 
 ## Open questions (ask the user; move to "Decisions" when answered)
 1. Final production domain name. Does not block work: `APP_URL` is configuration.
-2. Invoice title for **unregistered** (no GST) stores. The spec says "Bill of Supply". Confirm with the client's accountant before P06.
 
 ## Decisions log (short; details in ADRs or change records)
 | Date | Decision | Where |
 |---|---|---|
 | 2026-12-31 | No emails in v1 (Google is the likely provider later). Admins create accounts and set passwords. Platform admin and org owner/admin can add users | [ADR-0013](../adr/0013-admin-provisioned-accounts.md) |
 | 2026-12-31 | GST is per store; small stores may be unregistered | [02-domain-model.md §6](../spec/02-domain-model.md#6-tax-gst-rules-implemented-once-in-srccoretax) |
+| 2026-12-31 | Non-GST bills are titled "Bill of Supply" for now | [02-domain-model.md §6](../spec/02-domain-model.md#6-tax-gst-rules-implemented-once-in-srccoretax) |
 | 2026-12-31 | Cashiers see stock only for their assigned stores | [Spec 05 §3](../spec/05-auth-tenancy-rbac.md#3-roles-and-permissions) |
 | 2026-12-31 | English UI only. No Hindi/i18n | [06-ui-ux.md §7](../spec/06-ui-ux.md#7-formatting-and-locale) |
 | 2026-12-31 | Dev/test database is a separate Supabase project (no local Docker) | [10-deployment §1](../spec/10-deployment-and-environments.md#1-environments) |
