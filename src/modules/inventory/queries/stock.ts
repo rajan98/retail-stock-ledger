@@ -1,7 +1,6 @@
 // Stock list, item stock card and on-hand figures of the item list (spec modules/inventory §4, spec 06 §5.5).
 import "server-only";
 import { and, asc, count, eq, inArray, sql, type SQL } from "drizzle-orm";
-import { z } from "zod";
 import type { TableSort } from "@/components/shared/data-table/search-params";
 import { stripCostFields } from "@/core/auth/cost-visibility";
 import type { Permission } from "@/core/auth/permissions";
@@ -10,6 +9,7 @@ import type { Db, Tx } from "@/core/db";
 import { brands, items, stockAdjustments, stockCounts, storeItems, units } from "@/core/db/schema";
 import { scopeEntryVisibility, scopeOrg, scopeStore } from "@/core/db/scope";
 import { DOC_TYPE_LABELS, type DocType } from "@/core/documents/types";
+import { isId } from "@/core/ids";
 import { D } from "@/core/money";
 import { categoryTree, findItemIds, getItem } from "@/modules/catalog";
 import { stockBalances } from "../schema";
@@ -178,8 +178,6 @@ const countRows = async (ctx: StockScope, where: SQL | undefined) => {
     .where(where);
   return total?.value ?? 0;
 };
-
-const isId = (value: string | undefined): value is string => z.uuid().safeParse(value).success;
 
 /** One page of the current store's stock. A search without a chosen sort keeps the search ranking. */
 export async function getStockList(

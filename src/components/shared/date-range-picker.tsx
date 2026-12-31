@@ -5,7 +5,7 @@
 import { endOfMonth, endOfWeek, format, parseISO, startOfMonth, startOfWeek, subDays } from "date-fns";
 import { DateInput } from "@/components/shared/form/decimal-inputs";
 import { Button } from "@/components/ui/button";
-import { fiscalYearOf } from "@/core/dates";
+import { fiscalYearRange } from "@/core/dates";
 
 /** Both ends included; "" is open. */
 export type DateRange = { from: string; to: string };
@@ -37,10 +37,8 @@ export function dateRangeForPreset(preset: DateRangePreset, today: string): Date
       return { from: iso(startOfWeek(day, { weekStartsOn: 1 })), to: iso(endOfWeek(day, { weekStartsOn: 1 })) };
     case "month":
       return { from: iso(startOfMonth(day)), to: iso(endOfMonth(day)) };
-    case "fy": {
-      const start = Number(fiscalYearOf(today).slice(0, 4));
-      return { from: `${start}-04-01`, to: `${start + 1}-03-31` };
-    }
+    case "fy":
+      return fiscalYearRange(today);
   }
 }
 

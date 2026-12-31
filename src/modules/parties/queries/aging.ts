@@ -2,16 +2,15 @@
 // the document date when there is none. Uses the settlement target registry, so bills and sales join by registering.
 import "server-only";
 import { differenceInCalendarDays, parseISO } from "date-fns";
-import { and, eq, gt, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { todayInStore } from "@/core/dates";
 import { scopeEntryVisibility, scopeStore } from "@/core/db/scope";
+import { isId } from "@/core/ids";
 import { D, sum, type Decimal } from "@/core/money";
-import { partyLedgerEntries } from "../schema";
 import { SETTLEMENT_TARGETS } from "../settlements";
 import { AGING_BUCKETS, SETTLEMENT_TARGET_TYPES, type AgingBucket, type PartyType } from "../types";
-import { getPartyBalances, partyEntriesWhere, type PartyReadScope } from "./balances";
-import { isId } from "./filters";
+import { getPartyBalances, type PartyReadScope } from "./balances";
 
 export type AgingScope = PartyReadScope & { storeTimezone: string };
 
@@ -48,35 +47,20 @@ export function agingBucketOf(days: number): AgingBucket {
   return days <= 90 ? "61-90" : "90+";
 }
 
-/** Parties of the type with ledger entries in this store and view. */
-async function partiesWithEntries(ctx: PartyReadScope, partyType: PartyType): Promise<string[]> {
-  const rows = await ctx.db
-    .selectDistinct({ partyId: partyLedgerEntries.partyId })
-    .from(partyLedgerEntries)
-    .where(partyEntriesWhere(ctx, partyType));
-  return rows.map((row) => row.partyId);
-}
-
 async function openAmounts(
   ctx: PartyReadScope,
   partyType: PartyType,
-  partyIds: readonly string[],
+  partyIds: readonly string[] | null,
   asOf: string,
 ): Promise<OpenAmount[]> {
   const found: OpenAmount[] = [];
   for (const docType of SETTLEMENT_TARGET_TYPES) {
     const def = SETTLEMENT_TARGETS[docType];
-    if (!def) continue;
-    const parties = partyIds.flatMap((id) => {
-      const where = def.ofParty(partyType, id);
-      return where ? [{ id, where }] : [];
-    });
-    if (parties.length === 0) continue;
-    // The registry only says which rows belong to one party, so each row is labelled by its matching condition.
-    const cases: SQL[] = parties.map((p) => sql`when ${p.where} then ${p.id}`);
+    const party = def?.party(partyType);
+    if (!def || !party) continue;
     const rows = await ctx.db
       .select({
-        partyId: sql<string>`case ${sql.join(cases, sql` `)} end`,
+        partyId: sql<string>`${party.column}`,
         date: def.date,
         dueDate: def.dueDate ?? sql<string | null>`null`,
         balanceDue: def.table.balanceDue,
@@ -86,7 +70,8 @@ async function openAmounts(
         and(
           scopeStore(def.table, ctx),
           scopeEntryVisibility(def.table, ctx),
-          or(...parties.map((p) => p.where)),
+          party.where,
+          partyIds ? inArray(party.column, [...partyIds]) : undefined,
           def.where,
           eq(def.table.status, "posted"),
           gt(def.table.balanceDue, "0"),
@@ -123,10 +108,8 @@ function amountsOf(rows: readonly OpenAmount[], asOf: string): AgingAmounts {
  */
 export async function getAging(ctx: AgingScope, partyType: PartyType, params: AgingParams = {}): Promise<PartyAging> {
   const asOf = params.asOf ?? todayInStore(ctx);
-  const ids = params.partyIds
-    ? [...new Set(params.partyIds.filter(isId).map((id) => id.toLowerCase()))]
-    : await partiesWithEntries(ctx, partyType);
-  const open = ids.length === 0 ? [] : await openAmounts(ctx, partyType, ids, asOf);
+  const ids = params.partyIds ? [...new Set(params.partyIds.filter(isId).map((id) => id.toLowerCase()))] : null;
+  const open = ids?.length === 0 ? [] : await openAmounts(ctx, partyType, ids, asOf);
 
   const byParty = new Map<string, OpenAmount[]>();
   for (const row of open) {

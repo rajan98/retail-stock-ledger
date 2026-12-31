@@ -75,7 +75,7 @@ beforeAll(async () => {
     date: testBills.billDate,
     dueDate: testBills.dueDate,
     total: testBills.grandTotal,
-    ofParty: (partyType, partyId) => (partyType === "supplier" ? eq(testBills.supplierId, partyId) : null),
+    party: (partyType) => (partyType === "supplier" ? { column: testBills.supplierId } : null),
   };
   ({ ctx, secondStore, other } = await setupLedgerOrgs());
   today = todayInStore(ctx);

@@ -7,7 +7,7 @@ import { scopeEntryVisibility, scopeStore } from "@/core/db/scope";
 import { D } from "@/core/money";
 import { partyLedgerEntries } from "../schema";
 import type { PartyType } from "../types";
-import { isId } from "./filters";
+import { isId } from "@/core/ids";
 
 /** A request context of a store page fits. */
 export type PartyReadScope = {

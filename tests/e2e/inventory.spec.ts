@@ -269,7 +269,7 @@ test("cancelling the posted adjustment restores the stock", async ({ page }) => 
   await page.goto(outPath);
   await page.getByRole("button", { name: "Cancel document" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.locator("#document-cancel-reason").fill("Entered by mistake");
+  await dialog.getByLabel("Reason").fill("Entered by mistake");
   await dialog.getByRole("button", { name: "Cancel document" }).click();
   await expect(dialog).toBeHidden();
   const header = page.getByRole("region", { name: "Stock adjustment" });

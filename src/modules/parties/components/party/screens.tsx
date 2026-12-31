@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { hasPermission } from "@/core/auth/permissions";
 import type { RequestContext } from "@/core/context";
-import { fiscalYearOf, todayInStore } from "@/core/dates";
+import { fiscalYearRange, todayInStore } from "@/core/dates";
 import { getAging } from "../../queries/aging";
 import { getPartyBalance } from "../../queries/balances";
 import { getCustomer } from "../../queries/customers";
@@ -63,11 +63,8 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
 
 /** `?from` and `?to`; without them, the current financial year. */
 function periodOf(searchParams: SearchParams, today: string) {
-  const year = Number(fiscalYearOf(today).slice(0, 4));
-  return {
-    from: first(searchParams.from) ?? `${year}-04-01`,
-    to: first(searchParams.to) ?? `${year + 1}-03-31`,
-  };
+  const year = fiscalYearRange(today);
+  return { from: first(searchParams.from) ?? year.from, to: first(searchParams.to) ?? year.to };
 }
 
 const storePathOf = (context: RequestContext) => `/app/${context.orgSlug}/${context.storeCode}`;

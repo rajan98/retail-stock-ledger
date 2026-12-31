@@ -8,6 +8,7 @@ import type { RequestContext } from "@/core/context";
 import type { DocStatus } from "@/core/db/columns";
 import { items, units } from "@/core/db/schema";
 import { scopeEntryVisibility, scopeOrg, scopeStore } from "@/core/db/scope";
+import { isId } from "@/core/ids";
 import { D, roundMoney, sum } from "@/core/money";
 import { listBrands, listCategories } from "@/modules/catalog";
 import { stockBalances, stockCountLines, stockCounts } from "../schema";
@@ -128,7 +129,7 @@ export async function listCounts(
 
 /** One count of the current store and view with its lines, or null. */
 export async function getCount(ctx: RequestContext, id: string): Promise<CountDetail | null> {
-  if (!z.uuid().safeParse(id).success) return null;
+  if (!isId(id)) return null;
   const [doc] = await ctx.db
     .select()
     .from(stockCounts)

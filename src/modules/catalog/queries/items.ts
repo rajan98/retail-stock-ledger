@@ -1,10 +1,10 @@
 import "server-only";
 import { and, asc, count, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { z } from "zod";
 import type { TableSort } from "@/components/shared/data-table/search-params";
 import type { Db, Tx } from "@/core/db";
 import { scopeOrg } from "@/core/db/scope";
+import { isId } from "@/core/ids";
 import { getSetting, resolveStoreProfile, type ResolvedStoreProfile } from "@/core/settings";
 import { brands, items, itemUnitConversions, storeItems, units } from "../schema";
 import { listCategories } from "./masters";
@@ -14,7 +14,6 @@ type ItemScope = { db: Db | Tx; orgId: string; storeId: string | null };
 
 export const ITEM_SORT_IDS = ["name", "sku", "brand", "mrp", "price"] as const;
 type ItemSortId = (typeof ITEM_SORT_IDS)[number];
-
 /** Above any expected catalog size, so list filters see every match of a text search. */
 const SEARCH_LIMIT = 10_000;
 
@@ -62,9 +61,6 @@ export async function getStoreCatalogProfile(ctx: ItemScope): Promise<ResolvedSt
   return resolveStoreProfile(profile, overrides);
 }
 
-const isId = (value: string | undefined): value is string => z.uuid().safeParse(value).success;
-
-/** The category and everything below it. */
 export async function categoryTree(ctx: ItemScope, categoryId: string): Promise<string[]> {
   const all = await listCategories(ctx);
   const ids = new Set([categoryId]);

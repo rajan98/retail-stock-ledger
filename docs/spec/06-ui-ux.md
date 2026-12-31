@@ -55,9 +55,10 @@ Target layout (entries arrive with their phases):
 
 - The nav is **config-driven** (`src/components/layout/nav-config.ts`): each entry has a route, icon, permission,
   entitlement and/or roles, and is hidden when one is missing. Hiding is not authorization.
-- **Current entries (P03):** Dashboard (`dashboard.view`), Overview (owners and admins), then section **Stock**: Items
-  (`catalog.read`), Stock (`stock.read`), Adjustments (`stock.adjust`), Stock counts (`stock.count`) and Catalog setup
-  (`catalog.write`), then Settings (`org.settings.manage`). Each phase adds its own routes to `NAV_ITEMS`.
+- **Current entries (P04):** Dashboard (`dashboard.view`), Overview (owners and admins); **Sell**: Customers
+  (`party.read`); **Buy**: Suppliers (`party.read`); **Stock**: Items (`catalog.read`), Stock (`stock.read`), Adjustments
+  (`stock.adjust`), Stock counts (`stock.count`), Catalog setup (`catalog.write`); **Money**: Opening balances
+  (`org.settings.manage`); then Settings (`org.settings.manage`). Each phase adds its own routes to `NAV_ITEMS`.
 - **Top bar (P01):** ☰ (phones), store switcher, restricted-view control, disabled global search (large screens), user
   menu (Change password, Platform console for the super admin, Log out). Quick actions (New Sale, Purchase) are deferred
   until their pages exist; notifications come later.

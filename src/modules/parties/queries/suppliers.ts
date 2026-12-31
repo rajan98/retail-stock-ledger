@@ -4,9 +4,10 @@ import { and, asc, count, desc, eq } from "drizzle-orm";
 import type { TableSort } from "@/components/shared/data-table/search-params";
 import type { Db, Tx } from "@/core/db";
 import { scopeOrg } from "@/core/db/scope";
+import { isId } from "@/core/ids";
 import { suppliers } from "../schema";
 import type { SupplierOption } from "../types";
-import { isId, partySearch, prefixFirst, statusFilter } from "./filters";
+import { partySearch, prefixFirst, statusFilter } from "./filters";
 
 type OrgScope = { db: Db | Tx; orgId: string };
 

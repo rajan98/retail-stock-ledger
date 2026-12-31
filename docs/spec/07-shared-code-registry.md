@@ -16,7 +16,7 @@
 | `scopeEntryVisibility(table, ctx)` | `src/core/db/scope.ts` | Restrict rows to `ctx.entryView`. **Mandatory** on tables with `entry_visibility` | entry queries, audit | 01 | done |
 | `resolveStoreProfile()`, `storeProfileOverridesSchema`, `CATALOG_COLUMNS`, `DASHBOARD_CARDS` | `src/core/settings/store-profile.ts` | Merge presets and store overrides (`{ columns, fieldLabels, dashboardCards }`) | settings, catalog, dashboard | 01 | done |
 | `env`, `getEnv()`, `parseEnv()` | `src/core/env/env.ts` | Zod-validated environment accessor, parsed on first use (works on Vercel + Node) | everything | 00 | done |
-| `newId()` | `src/core/ids/index.ts` | UUID v7 | all inserts | 00 | done |
+| `newId()`, `isId()` | `src/core/ids/index.ts` | UUID v7; uuid check for ids from URLs | all inserts and queries | 00, 04 | done |
 | `getDb()`, types `Db`, `Tx` | `src/core/db/client.ts` | Lazily created shared client per server instance | queries, services | 00 | done |
 | `withTransaction(ctx, fn)` | `src/core/db/tx.ts` | Runs `fn(tx)` in a DB transaction (passes an existing tx through) | all posting services | 00 | done |
 | column helpers `id() money() rate() qty() pct() factor() bizDate() ts() enumText() enumCheck() stdColumns() docColumns() versionColumn() entryVisibility() entryVisibilityCheck()`, `DOC_STATUSES`, `ENTRY_VISIBILITIES` | `src/core/db/columns.ts` | Consistent column types (not server-only, so drizzle-kit can load it) | every `schema.ts` | 00, 01 | done |
@@ -35,7 +35,7 @@
 | `lockOrganization(tx, orgId)` | `src/core/tenancy/lock.ts` | Serialize per-organization checks (limits, SKU numbers) | tenancy, catalog | 02 | done |
 | `runSystemSeed(url)` | `scripts/lib/seed.ts` | Seed system data (units) | `db:seed`, tests, E2E | 02 | done |
 | `formatMoney()`, `formatQty()`, `formatRate()`, `formatPct()`, `amountInWords()` | `src/core/money/format.ts` | en-IN formatting | UI, print | 00 | done |
-| `toBusinessDate(instant, tz)`, `todayInStore(ctx)`, `fiscalYearOf(date)`, `formatDate()`, `formatDateTime()` | `src/core/dates/dates.ts` | Date logic; business dates are `yyyy-MM-dd` strings | numbering, documents, reports | 00 | done |
+| `toBusinessDate(instant, tz)`, `todayInStore(ctx)`, `fiscalYearOf(date)`, `fiscalYearRange(date)`, `formatDate()`, `formatDateTime()` | `src/core/dates/dates.ts` | Date logic; business dates are `yyyy-MM-dd` strings | numbering, documents, reports | 00, 04 | done |
 | `AuthProvider`, `getAuth()` | `src/core/auth/provider.ts` | Auth adapter | context, auth routes, account services | 01 | done |
 | `signIn()`, `consumePasswordAttempt()`, `PASSWORD_ATTEMPT_LIMIT` | `src/core/auth/sign-in.ts` | Anonymous sign-in; 5 attempts per 15 min counter | auth actions, PIN | 01 | done |
 | `signInAction`, `signOutAction`, `changePasswordAction` | `src/core/auth/actions.ts` | Account server actions | login, user menu | 01 | done |
@@ -97,7 +97,7 @@
 | `reversePartyLedgerForDocument(tx, ctx, docType, docId)` | parties | Mirror entries on cancel | all cancels | 04 | done |
 | `allocateSettlement(tx, ctx, input)`, `listOpenTargets`, `lockSettlementSource`, `hasActiveSettlements`, `paymentStatusFor`, `SETTLEMENT_TARGETS` | parties | Create settlements + update the target's paid/balance/status; open targets FIFO | supplier payments, credit notes, returns, receipts, sale payments | 04 | done |
 | `voidSettlementsForSource(tx, ctx, sourceType, sourceId)` | parties | Undo allocations on cancel | all cancels | 04 | done |
-| `getPartyBalance(ctx, partyType, partyId, storeId?)`, `getAging(ctx, partyType, …)` | parties | Balances and aging buckets | party pages, dashboards, reports | 04 | planned |
+| `getPartyBalance(ctx, partyType, partyId)`, `getPartyBalances`, `getPartyStatement`, `getAging(ctx, partyType, { asOf })`, `getPartyFigures` | parties | Current-store balances, statements and aging buckets | party pages, dashboards, reports | 04 | done |
 | `getWalkInCustomer(ctx)` | parties | The org's system walk-in customer | sales | 04 | done |
 | `postPurchaseBill`, `cancelPurchaseBill` … | purchasing | Purchase lifecycle | actions, import | 05 | planned |
 | `postSale`, `cancelSale`, `createShareLink` … | sales | Sale lifecycle | actions | 06 | planned |
@@ -127,6 +127,7 @@
 | `MoneyInput`, `QtyInput`, `RateInput`, `PercentInput`, `DateInput` | `src/components/shared/form/decimal-inputs.tsx` | Decimal-safe inputs (string values) | 02 | done |
 | `ItemCombobox` | `src/components/shared/item-combobox.tsx` | Fuzzy item search with price (stock from P03), keyboard-first; search function passed as a prop | 02 | done |
 | `OptionSelect` | `src/components/shared/form/option-select.tsx` | Full-width select over `{ value, label }` with an optional "none" entry | 02 | done |
+| `CancelReasonDialog` | `src/components/shared/document/cancel-reason-dialog.tsx` | "Why are you cancelling?" confirmation used by document and balance cancels | 04 | done |
 | `SupplierCombobox`, `CustomerCombobox` (with quick-add) | `src/components/shared/party-combobox.tsx` | Party pickers | 04 | done |
 | `SearchCombobox` | `src/components/shared/search-combobox.tsx` | Debounced, keyboard-first search popover behind the item and party pickers | 04 | done |
 | `CheckboxField` | `src/components/shared/form/checkbox-field.tsx` | Labelled checkbox form field | 04 | done |

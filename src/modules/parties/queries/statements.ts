@@ -9,7 +9,7 @@ import { D, sum } from "@/core/money";
 import { openingBalances, partyLedgerEntries } from "../schema";
 import type { PartyType } from "../types";
 import { balanceSum, partyEntriesWhere, type PartyReadScope } from "./balances";
-import { isId } from "./filters";
+import { isId } from "@/core/ids";
 
 /** A document table that gives statement lines their number. */
 type NumberedDocuments = PgTable & {

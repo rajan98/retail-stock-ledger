@@ -44,8 +44,8 @@ export type SettlementTarget = {
   date: AnyPgColumn;
   dueDate: AnyPgColumn | null;
   total: AnyPgColumn;
-  /** The party's rows, or null when this table never holds that party type. */
-  ofParty: (partyType: PartyType, partyId: string) => SQL | null;
+  /** The column holding the party id (and any condition on it), or null when this table never holds that type. */
+  party: (partyType: PartyType) => { column: AnyPgColumn; where?: SQL } | null;
   /** Rows that can be settled at all. */
   where?: SQL;
 };
@@ -54,7 +54,7 @@ export type SettlementTarget = {
  * The settlement targets. To add one (P05 `purchase_bill`, P06 `sale`), import its table from "@/core/db/schema" and
  * add an entry here; nothing else changes. Example:
  * `purchase_bill: { table: purchaseBills, date: purchaseBills.billDate, dueDate: purchaseBills.dueDate,
- *  total: purchaseBills.grandTotal, ofParty: (type, id) => (type === "supplier" ? eq(purchaseBills.supplierId, id) : null) }`.
+ *  total: purchaseBills.grandTotal, party: (type) => (type === "supplier" ? { column: purchaseBills.supplierId } : null) }`.
  * Its `paid_total`, `balance_due` (= total when posted) and `payment_status` are then maintained only by this module.
  */
 export const SETTLEMENT_TARGETS: Partial<Record<SettlementTargetType, SettlementTarget>> = {
@@ -63,12 +63,17 @@ export const SETTLEMENT_TARGETS: Partial<Record<SettlementTargetType, Settlement
     date: openingBalances.asOfDate,
     dueDate: null,
     total: openingBalances.amount,
-    ofParty: (partyType, partyId) =>
-      and(eq(openingBalances.partyType, partyType), eq(openingBalances.partyId, partyId))!,
+    party: (partyType) => ({ column: openingBalances.partyId, where: eq(openingBalances.partyType, partyType) }),
     // An advance is money already paid or received, never something to settle.
     where: ne(openingBalances.direction, "advance"),
   },
 };
+
+/** The rows of one party in a target table, or null when the table never holds that party type. */
+function ofParty(target: SettlementTarget, partyType: PartyType, partyId: string): SQL | null {
+  const party = target.party(partyType);
+  return party ? and(party.where, eq(party.column, partyId))! : null;
+}
 
 export type SettlementSource = {
   docType: DocType;
@@ -208,7 +213,7 @@ function openWhere(
   partyId: string,
   visibility: SQL | undefined,
 ): SQL | null {
-  const party = def.ofParty(partyType, partyId);
+  const party = ofParty(def, partyType, partyId);
   if (!party) return null;
   return and(
     scopeStore(def.table, ctx),
@@ -300,7 +305,7 @@ async function lockListedTargets(
     const ids = byType.get(docType);
     if (!ids) continue;
     const def = requireTarget(docType);
-    const party = def.ofParty(input.partyType, input.partyId);
+    const party = ofParty(def, input.partyType, input.partyId);
     const rows = party
       ? await selectTargets(
           tx,

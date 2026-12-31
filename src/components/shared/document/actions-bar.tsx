@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { FormError, TextAreaField } from "@/components/shared/form/form-fields";
+import { CancelReasonDialog } from "@/components/shared/document/cancel-reason-dialog";
+import { FormError } from "@/components/shared/form/form-fields";
 import { Button } from "@/components/ui/button";
 import type { DocStatus } from "@/core/db/columns";
 import type { ActionError, ActionResult } from "@/core/errors";
@@ -46,11 +47,9 @@ export function DocumentActionsBar({
   const [dialog, setDialog] = useState<"post" | "cancel" | "delete" | null>(null);
   const [shortage, setShortage] = useState<Shortage | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [reason, setReason] = useState("");
 
   const open = (next: "post" | "cancel" | "delete") => {
     setError(null);
-    setReason("");
     setDialog(next);
   };
 
@@ -93,18 +92,12 @@ export function DocumentActionsBar({
       () => run(() => onPost!(true), "Posted."),
     );
 
-  const cancel = () => {
-    const text = reason.trim();
-    if (!text) {
-      setError("Enter a reason.");
-      return false;
-    }
-    return run(
+  const cancel = (text: string) =>
+    run(
       () => onCancel!(text),
       "Cancelled.",
       () => run(() => onCancel!(text, true), "Cancelled."),
     );
-  };
 
   const remove = () =>
     run(
@@ -161,26 +154,14 @@ export function DocumentActionsBar({
         </ConfirmDialog>
       ) : null}
       {dialog === "cancel" ? (
-        <ConfirmDialog
+        <CancelReasonDialog
           title="Cancel this document?"
           description="Its stock changes are reversed. This cannot be undone."
           confirmLabel="Cancel document"
-          cancelLabel="Keep it"
-          destructive
-          open
-          onOpenChange={closeDialog}
+          error={error}
           onConfirm={cancel}
-        >
-          <TextAreaField
-            id="document-cancel-reason"
-            label="Reason"
-            required
-            maxLength={200}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-          />
-          <FormError message={error} />
-        </ConfirmDialog>
+          onClose={() => setDialog(null)}
+        />
       ) : null}
       {dialog === "delete" ? (
         <ConfirmDialog

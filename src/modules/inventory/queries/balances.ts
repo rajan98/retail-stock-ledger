@@ -1,11 +1,11 @@
 // Stock on hand, and the rebuild of the balance cache from the movements (spec modules/inventory §2.8).
 import "server-only";
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { z } from "zod";
 import { recordAudit } from "@/core/audit";
 import { withTransaction, type Db, type Tx } from "@/core/db";
 import { scopeOrg, scopeStore } from "@/core/db/scope";
 import { AppError } from "@/core/errors";
+import { isId } from "@/core/ids";
 import { D } from "@/core/money";
 import { stores } from "@/core/tenancy/schema";
 import { stockBalances, stockMovements } from "../schema";
@@ -37,7 +37,7 @@ export async function getStockOnHand(
   ctx: { db: Db | Tx; orgId: string; storeId: string | null },
   itemIds: string[],
 ): Promise<Map<string, StockBalance>> {
-  const ids = itemIds.filter((id) => z.uuid().safeParse(id).success);
+  const ids = itemIds.filter(isId);
   if (ids.length === 0) return new Map();
   const rows = await ctx.db
     .select(balanceColumns)

@@ -2,10 +2,12 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { listEntityAudit } from "@/core/audit/queries";
+import { requireLedgerAccess } from "@/core/auth/ledger-access";
 import type { AuthSession } from "@/core/auth/provider";
 import type { RequestContext } from "@/core/context";
 import { todayInStore } from "@/core/dates";
 import { getDb, type Tx } from "@/core/db";
+import { AppError } from "@/core/errors";
 import { newId } from "@/core/ids";
 import { dayClosings } from "@/core/period-lock/schema";
 import { assertLedgerInvariants } from "../../../../tests/helpers/ledger-invariants";
@@ -15,6 +17,7 @@ import { cancelOpeningBalanceAction, saveOpeningBalancesAction } from "../openin
 import { listOpeningBalances } from "../queries/opening-balances";
 import { openingBalances, partyLedgerEntries } from "../schema";
 import { cancelOpeningBalance, saveAndPostOpeningBalances } from "../service/opening-balances";
+import { allocateSettlement } from "../settlements";
 import { newCustomer, newSupplier, openingRow, setupLedgerOrgs } from "./ledger-fixtures";
 
 const current = vi.hoisted(() => ({ userId: null as string | null }));
@@ -300,6 +303,50 @@ describe("opening balances", () => {
     });
     await cancelOpeningBalance(internal, { ...posted!, reason: "x" });
     expect((await entriesOf(posted!.id)).map((e) => e.entryVisibility)).toEqual(["internal", "internal"]);
+    await assertLedgerInvariants(ctx.storeId!);
+  });
+
+  it("rechecks the restricted view when posting and cancelling internal balances", async () => {
+    const supplier = await newSupplier(ctx);
+    const internal = { ...ctx, entryView: "internal" as const };
+    const recheck = vi.mocked(requireLedgerAccess);
+    const revoked = new AppError("FORBIDDEN", "locked");
+
+    recheck.mockRejectedValueOnce(revoked);
+    await expect(saveAndPostOpeningBalances(internal, [openingRow("supplier", supplier, today)])).rejects.toBe(revoked);
+    expect(await balanceOf(supplier)).toBe("0");
+
+    const [posted] = await saveAndPostOpeningBalances(internal, [openingRow("supplier", supplier, today)]);
+    expect(recheck).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "internal");
+    recheck.mockRejectedValueOnce(revoked);
+    await expect(cancelOpeningBalance(internal, { ...posted!, reason: "x" })).rejects.toBe(revoked);
+    expect(await entriesOf(posted!.id)).toHaveLength(1);
+  });
+
+  it("serializes racing posts, and a cancellation against an allocation", async () => {
+    const supplier = await newSupplier(ctx);
+    const posts = await Promise.allSettled([
+      saveAndPostOpeningBalances(ctx, [openingRow("supplier", supplier, today)]),
+      saveAndPostOpeningBalances(ctx, [openingRow("supplier", supplier, today)]),
+    ]);
+    expect(posts.filter((p) => p.status === "fulfilled")).toHaveLength(1);
+    expect(posts.find((p) => p.status === "rejected")).toMatchObject({ reason: { code: "CONFLICT" } });
+    const posted = posts.flatMap((p) => (p.status === "fulfilled" ? p.value : []))[0]!;
+
+    const results = await Promise.allSettled([
+      cancelOpeningBalance(ctx, { ...posted, reason: "x" }),
+      transaction((tx) =>
+        allocateSettlement(tx, ctx, {
+          partyType: "supplier",
+          partyId: supplier,
+          source: { docType: "supplier_payment", docId: newId(), amount: "100" },
+          targets: [{ docType: "opening_balance", docId: posted.id, amount: "100" }],
+          settledDate: today,
+          entryVisibility: "authorized",
+        }),
+      ),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     await assertLedgerInvariants(ctx.storeId!);
   });
 

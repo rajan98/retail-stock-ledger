@@ -193,7 +193,7 @@ for the rest. `created_by`/`updated_by` (and the org/store keys of PIN and unloc
 |---|---|
 | `rsl_suppliers` | id, org_id, code (U per org, `SUP-0001`), name, contact_person, phone, alt_phone, email, gstin, pan, state_code, address, payment_terms_days int, lead_time_days int, notes, is_active, version, std · U(org_id, lower(name)) |
 | `rsl_customers` | id, org_id, code (U per org, `CUS-0001`), name, phone (U per org when not null), alt_phone, email, customer_type (`walk_in`\|`retail`\|`contractor`\|`painter`\|`business`), gstin, state_code, address, credit_enabled bool, credit_limit money null, is_walk_in bool (at most one per org), notes, is_active, version, std · CK walk-in is active and never on credit |
-| `rsl_party_opening_balances` | id, org_id, store_id, party_type, party_id, doc, as_of_date, direction (`payable`\|`receivable`\|`advance`), amount money, paid_total (cache), balance_due (cache), payment_status, notes, entry_visibility, version, std · U(store_id, party_type, party_id) where status <> 'cancelled' |
+| `rsl_party_opening_balances` | id, org_id, store_id, party_type, party_id, doc, as_of_date, direction (`payable`\|`receivable`\|`advance`), amount money, paid_total (cache), balance_due (cache), payment_status, notes, entry_visibility, version, std · U(store_id, party_type, party_id) where status <> 'cancelled' · CK balance_due >= 0, paid_total <= amount |
 
 ### 5.6 Purchasing (module `purchasing`), store-level
 

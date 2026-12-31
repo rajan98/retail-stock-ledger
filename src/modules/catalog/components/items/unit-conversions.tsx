@@ -13,7 +13,7 @@ import { useActionForm } from "@/hooks/use-action-form";
 import type { ItemDetail } from "../../queries/items";
 import type { UnitOption } from "../../types";
 import { unitConversionSchema } from "../../validators";
-import { CheckboxField } from "./checkbox-field";
+import { CheckboxField } from "@/components/shared/form/checkbox-field";
 import { conversionText, decimalText } from "./format";
 import { OptionSelect } from "@/components/shared/form/option-select";
 

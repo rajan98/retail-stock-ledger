@@ -15,13 +15,8 @@ import {
 } from "@/components/shared/money-split";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/core/dates";
-import type { OpenTarget, SettlementTargetType } from "@/modules/parties/types";
-
-const DOC_LABELS: Record<SettlementTargetType, string> = {
-  purchase_bill: "Purchase bill",
-  sale: "Sale",
-  opening_balance: "Opening balance",
-};
+import { DOC_TYPE_LABELS } from "@/core/documents/types";
+import type { OpenTarget } from "@/modules/parties/types";
 
 const ERRORS: Record<AllocationError, string> = {
   invalid: "Enter an amount with up to 2 decimals.",
@@ -90,7 +85,7 @@ export function AllocationGrid({ amount, targets, value, onChange, disabled }: A
           <ul className="divide-y rounded-lg border">
             {targets.map((target) => {
               const key = targetKey(target);
-              const label = DOC_LABELS[target.docType];
+              const label = DOC_TYPE_LABELS[target.docType];
               const name = target.number ?? `${label} of ${formatDate(target.date)}`;
               const error = errors.get(key);
               const errorId = `allocation-error-${key}`;

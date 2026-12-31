@@ -13,6 +13,7 @@ import { DOC_STATUSES, type DocStatus, type EntryVisibility } from "@/core/db/co
 import { containsPattern } from "@/core/db/like";
 import { items, itemUnitConversions, units, users } from "@/core/db/schema";
 import { scopeEntryVisibility, scopeOrg, scopeStore } from "@/core/db/scope";
+import { isId } from "@/core/ids";
 import { stockAdjustmentLines, stockAdjustments } from "../schema";
 import { ADJUSTMENT_REASONS, type AdjustmentReason, type LineDirection } from "../types";
 
@@ -35,7 +36,7 @@ export async function listItemUnitOptions(
   ctx: { db: Db | Tx; orgId: string },
   itemIds: string[],
 ): Promise<Map<string, ItemUnits>> {
-  const ids = [...new Set(itemIds)].filter((id) => z.uuid().safeParse(id).success);
+  const ids = [...new Set(itemIds)].filter(isId);
   if (ids.length === 0) return new Map();
   const found = await ctx.db
     .select({
@@ -197,7 +198,7 @@ export async function getAdjustment(
   ctx: AdjustmentScope & { permissions: ReadonlySet<Permission> },
   id: string,
 ): Promise<AdjustmentDetail | null> {
-  if (!z.uuid().safeParse(id).success) return null;
+  if (!isId(id)) return null;
   const creator = alias(users, "creator");
   const poster = alias(users, "poster");
   const [header] = await ctx.db

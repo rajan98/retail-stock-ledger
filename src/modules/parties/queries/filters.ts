@@ -2,10 +2,7 @@
 import "server-only";
 import { eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { z } from "zod";
 import { containsPattern } from "@/core/db/like";
-
-export const isId = (value: string): boolean => z.uuid().safeParse(value).success;
 
 /** `active` or `inactive`; any other value does not filter. */
 export function statusFilter(column: AnyPgColumn, status: string | undefined): SQL | undefined {

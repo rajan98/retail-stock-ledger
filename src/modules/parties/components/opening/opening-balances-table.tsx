@@ -3,11 +3,10 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { createDataTableColumnHelper, DataTable, type DataTableFilter } from "@/components/shared/data-table";
 import { DateText } from "@/components/shared/date-text";
+import { CancelReasonDialog } from "@/components/shared/document/cancel-reason-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
-import { FormError, TextAreaField } from "@/components/shared/form/form-fields";
 import { MoneyText } from "@/components/shared/money-text";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -46,17 +45,11 @@ function CancelDialog({
   tenant: OpeningBalancesTableProps["tenant"];
   onClose: () => void;
 }) {
-  const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const cancel = async () => {
-    const text = reason.trim();
-    if (!text) {
-      setError("Enter a reason.");
-      return false;
-    }
+  const cancel = async (reason: string) => {
     setError(null);
-    const result = await cancelOpeningBalanceAction(tenant, { id: row.id, version: row.version, reason: text });
+    const result = await cancelOpeningBalanceAction(tenant, { id: row.id, version: row.version, reason });
     if (!result.ok) {
       setError(result.error.message);
       toast.error(result.error.message);
@@ -67,26 +60,14 @@ function CancelDialog({
   };
 
   return (
-    <ConfirmDialog
+    <CancelReasonDialog
       title={`Cancel the opening balance of ${row.partyName}?`}
       description="Its ledger entries are reversed. This cannot be undone."
       confirmLabel="Cancel balance"
-      cancelLabel="Keep it"
-      destructive
-      open
-      onOpenChange={(open) => !open && onClose()}
+      error={error}
       onConfirm={cancel}
-    >
-      <TextAreaField
-        id="opening-cancel-reason"
-        label="Reason"
-        required
-        maxLength={200}
-        value={reason}
-        onChange={(event) => setReason(event.target.value)}
-      />
-      <FormError message={error} />
-    </ConfirmDialog>
+      onClose={onClose}
+    />
   );
 }
 

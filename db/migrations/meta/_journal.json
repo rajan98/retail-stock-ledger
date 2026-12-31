@@ -92,6 +92,13 @@
       "when": 1798743770755,
       "tag": "0012_rsl_parties_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798748356815,
+      "tag": "0013_rsl_opening_balance_due_check",
+      "breakpoints": true
     }
   ]
 }

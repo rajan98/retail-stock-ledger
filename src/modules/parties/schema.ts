@@ -132,6 +132,8 @@ export const openingBalances = rsl.table(
       sql`${t.direction} = 'advance' or (${t.direction} = 'payable') = (${t.partyType} = 'supplier')`,
     ),
     check("rsl_ck_party_opening_balances_amount", sql`${t.amount} > 0 and ${t.paidTotal} >= 0`),
+    // Backstop for the settlement engine: never allocate more than the amount.
+    check("rsl_ck_party_opening_balances_due", sql`${t.balanceDue} >= 0 and ${t.paidTotal} <= ${t.amount}`),
     entryVisibilityCheck("rsl_ck_party_opening_balances_entry_visibility", t.entryVisibility),
   ],
 );

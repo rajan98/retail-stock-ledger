@@ -323,7 +323,7 @@ test("the owner cancels an opening balance", async ({ page }) => {
   const dialog = page.getByRole("dialog", { name: `Cancel the opening balance of ${CREDIT_CUSTOMER}?` });
   await dialog.getByRole("button", { name: "Cancel balance" }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Enter a reason.");
-  await dialog.locator("#opening-cancel-reason").fill("Wrong amount");
+  await dialog.getByLabel("Reason").fill("Wrong amount");
   await dialog.getByRole("button", { name: "Cancel balance" }).click();
   await expect(dialog).toBeHidden();
 

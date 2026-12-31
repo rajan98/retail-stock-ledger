@@ -8,7 +8,7 @@ import { FieldGroup } from "@/components/ui/field";
 import type { ActionResult } from "@/core/errors";
 import { useActionForm } from "@/hooks/use-action-form";
 import { storeItemSchema } from "../../validators";
-import { CheckboxField } from "./checkbox-field";
+import { CheckboxField } from "@/components/shared/form/checkbox-field";
 import { decimalText } from "./format";
 
 export type StorePricingValues = z.input<typeof storeItemSchema>;

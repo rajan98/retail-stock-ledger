@@ -45,16 +45,19 @@ Suppliers and customers (including the walk-in "flying" customer), the **party l
 ## 4. Screens and routes
 | Route | Screen |
 |---|---|
-| `suppliers`, `suppliers/new`, `suppliers/[id]` | Supplier list (balance and overdue columns) and party page (tabs: Statement · Bills · Payments · Credit notes · Returns · Deposits · Details) |
-| `customers`, `customers/new`, `customers/[id]` | Customer list (receivable, credit limit) and party page (Statement · Sales · Receipts · Returns · Details) |
-| `parties/opening-balances` | Opening balances grid (suppliers and customers) |
+| `suppliers`, `suppliers/new`, `suppliers/[id]` | Supplier list (balance and overdue columns) and party page: balance, aging, unallocated credit; tabs Statement (printable, date range, defaults to the financial year) · Bills · Payments · Credit notes · Returns · Deposits · Details |
+| `customers`, `customers/new`, `customers/[id]` | Customer list (balance, overdue) and party page (Statement · Sales · Receipts · Returns · Details) |
+| `parties/opening-balances` | Opening balance entry and list with cancel (`org.settings.manage`) |
 
-Bills/payments tabs are filled in by Phases 05/06. Phase 04 delivers the page shell, statement and details.
+Bills/payments tabs are filled in by Phases 05/06. Overdue counts from the due date, or the document date when there is
+none. Balances are per current store. Nav: Customers (Sell), Suppliers (Buy), Opening balances (Money).
 
 ## 5. Public API
-`createSupplier`, `updateSupplier`, `createCustomer`, `updateCustomer`, `quickAddCustomer`, `getWalkInCustomer`,
-`postPartyLedger`, `reversePartyLedgerForDocument`, `allocateSettlement`, `voidSettlementsForSource`,
-`getPartyBalance`, `getPartyStatement`, `getAging`, `postOpeningBalance`, `cancelOpeningBalance`.
+`createSupplier`, `updateSupplier`, `setSupplierActive`, `quickAddSupplier`, `createCustomer`, `updateCustomer`,
+`setCustomerActive`, `quickAddCustomer`, `getWalkInCustomer`, `updateWalkInCustomer`, `postPartyLedger`,
+`reversePartyLedgerForDocument`, `allocateSettlement`, `voidSettlementsForSource`, `listOpenTargets`,
+`getPartyBalance`, `getPartyBalances`, `getPartyStatement`, `getAging`, `getPartyFigures`,
+`saveAndPostOpeningBalances`, `cancelOpeningBalance`, list and search queries, actions and screens.
 
 ## 6. Permissions
 `party.read`, `supplier.write`, `customer.write`. Opening balances: `org.settings.manage`.
@@ -65,6 +68,9 @@ Bills/payments tabs are filled in by Phases 05/06. Phase 04 delivers the page sh
 | Tables | `src/modules/parties/schema.ts` |
 | Ledger writer | `src/modules/parties/ledger.ts` |
 | Settlement engine | `src/modules/parties/settlements.ts` |
-| Statements and aging | `src/modules/parties/queries.ts` |
-| UI | `src/modules/parties/components/*`, shared `SupplierCombobox`, `CustomerCombobox`, `AllocationGrid`, `PaymentSplitInput` |
-| Routes | `src/app/(tenant)/app/[orgSlug]/[storeCode]/suppliers/**`, `…/customers/**`, `…/parties/**` |
+| Supplier, customer and opening balance services | `src/modules/parties/service/{suppliers,customers,opening-balances}.ts` |
+| Balances, statements, aging | `src/modules/parties/queries/{balances,statements,aging}.ts` |
+| Actions | `src/modules/parties/{supplier-actions,customer-actions,opening-balance-actions}.ts` |
+| UI | `src/modules/parties/components/{masters,party,opening}/`, shared `party-combobox.tsx`, `payment-split-input.tsx`, `allocation-grid.tsx` |
+| Routes | `src/app/(tenant)/app/[orgSlug]/[storeCode]/{suppliers,customers,parties}/**` |
+| Browser journeys | `tests/e2e/parties.spec.ts` |

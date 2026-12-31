@@ -15,6 +15,7 @@ just by reading its record.
 ## Index (newest first)
 | Date | Record | Summary |
 |---|---|---|
+| 2027-01-01 | [001-p04-parties](2027-01-01-001-p04-parties.md) | P04 suppliers, customers, party ledger, settlements, opening balances, statements and aging |
 | 2026-12-31 | [008-p03-inventory-core](2026-12-31-008-p03-inventory-core.md) | P03 stock ledger, adjustments, counts, stock views, tax engine and document infrastructure |
 | 2026-12-31 | [007-p02-catalog](2026-12-31-007-p02-catalog.md) | P02 item master, pricing, price history, aliases and fuzzy search |
 | 2026-12-31 | [006-p01-auth-tenancy](2026-12-31-006-p01-auth-tenancy.md) | P01 sign-in, tenancy, app shell, platform console, restricted views, embedded test database |

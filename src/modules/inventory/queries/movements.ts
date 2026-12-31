@@ -1,12 +1,12 @@
 // Movement lists for the item stock card and the "ledger effects" tab of documents.
 import "server-only";
 import { and, asc, count, desc, eq, inArray, ne, type SQL } from "drizzle-orm";
-import { z } from "zod";
 import type { EntryView } from "@/core/auth/types";
 import type { Db, EntryVisibility, Tx } from "@/core/db";
 import { items, units } from "@/core/db/schema";
 import { scopeEntryVisibility, scopeStore } from "@/core/db/scope";
 import type { DocType } from "@/core/documents/types";
+import { isId } from "@/core/ids";
 import { stockMovements } from "../schema";
 import type { MovementType } from "../types";
 
@@ -38,8 +38,6 @@ export type StockMovementRow = {
   balanceQtyAfter: string | null;
   avgCostAfter: string | null;
 };
-
-const isId = (value: string) => z.uuid().safeParse(value).success;
 
 /** Items with movements outside the request's view, whose running balance and costs must not be shown. */
 export async function findItemsWithHiddenMovements(ctx: MovementScope, itemIds: string[]): Promise<Set<string>> {

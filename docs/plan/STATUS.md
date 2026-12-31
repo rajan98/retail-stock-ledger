@@ -11,7 +11,7 @@
 | P01 Auth, tenancy, shell | done | `phase/P01-auth-tenancy` | 2026-12-31 | Merged to `main` with P02 |
 | P02 Catalog | done | `phase/P02-catalog` | 2026-12-31 | Review findings fixed. 365 unit, component and integration tests and 11 E2E journeys pass. Merged to `main` |
 | P03 Inventory core | done | `phase/P03-inventory-core` | 2027-01-01 | Review findings fixed. 513 unit, component and integration tests and 20 E2E journeys pass. Pushed; not merged |
-| P04 Parties and ledger | in progress | `phase/P04-parties` | 2027-01-01 | Branched from P03 |
+| P04 Parties and ledger | done | `phase/P04-parties` | 2027-01-01 | Review findings fixed. 572 unit, component and integration tests and 28 E2E journeys pass. Not pushed |
 | P05 Purchasing | not started | | | |
 | P06 Sales and invoicing | not started | | | |
 | P07 Cash and expenses | not started | | | |
@@ -21,15 +21,17 @@
 | P11 Hardening and go-live | not started | | | |
 
 ## Current task
-**P04 Parties and ledger** on branch `phase/P04-parties`, starting from the
-[P03 handoff notes](phases/phase-03-inventory-core.md#handoff-notes). Lane B may run P09-T01..T03 in parallel.
+Next: **P05 Purchasing** (and optionally **P06 Sales** in a second lane), starting from the
+[P04 handoff notes](phases/phase-04-parties-ledger.md#handoff-notes). P03 is pushed; P03 and P04 are not merged to
+`main`.
 
 ## Prerequisites (owner actions)
-Done: bootstrap SQL, `.env.local`, `revoke create on schema public from public`, migrations `0000`–`0010` and the
+Done: bootstrap SQL, `.env.local`, `revoke create on schema public from public`, migrations `0000`–`0013` and the
 system seed. To try the app locally:
 1. Set `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env.local`, or type them when asked.
 2. `pnpm rsl:create-super-admin`, then `pnpm dev`, and sign in at `/login`.
-3. Create an organization and store in the platform console, then add items and enter **Stock → Opening stock**.
+3. Create an organization and store in the platform console, then add items, **Stock → Opening stock**, and suppliers
+   and customers with **Money → Opening balances**.
 
 ## Open questions (ask the user; move to "Decisions" when answered)
 1. Final production domain name. Does not block work: `NEXT_PUBLIC_SITE_URL` is configuration.
@@ -88,3 +90,5 @@ system seed. To try the app locally:
   only); aliases carry no `entry_visibility`, so internal bills must not create them (P05).
 - Inventory: no dead-stock status until P08; `useAutosaveDraft` is not used yet (purchase bills, P05); posted documents
   keep no `confirmNegative` flag beyond the audit log.
+- Parties: balances and aging are per current store only; aging for a past date uses today's amounts still due; overdue
+  without a due date counts from the document date; the walk-in customer row is first created by sales (P06).
