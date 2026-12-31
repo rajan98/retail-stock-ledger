@@ -1,10 +1,9 @@
-# Quality gates (docs/spec/08-testing-and-quality.md §4). All credentials here are throwaway values for the
-# job's own Postgres container; never put real secrets in this file.
+# Quality gates (docs/spec/08-testing-and-quality.md §4), run on demand: Actions tab → CI → Run workflow.
+# It never deploys. All credentials here are throwaway values for the job's own Postgres container.
 name: CI
 
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,7 +14,6 @@ concurrency:
 
 env:
   NEXT_TELEMETRY_DISABLED: "1"
-  WRANGLER_SEND_METRICS: "false"
 
 jobs:
   verify:
@@ -70,16 +68,14 @@ jobs:
 
       - run: pnpm db:migrate
         env:
-          DATABASE_MIGRATOR_URL: postgres://rsl_migrator:ci_migrator@localhost:5432/postgres
+          DIRECT_DATABASE_URL: postgres://rsl_migrator:ci_migrator@localhost:5432/postgres
 
-      # DATABASE_URL and DATABASE_MIGRATOR_URL stay unset here: the test guard refuses a shared database.
+      # DATABASE_URL and DIRECT_DATABASE_URL stay unset here: the test guard refuses a shared database.
       - run: pnpm test
         env:
           APP_ENV: local
           DATABASE_URL_TEST: postgres://rsl_app:ci_app@localhost:5432/postgres
-          DATABASE_MIGRATOR_URL_TEST: postgres://rsl_migrator:ci_migrator@localhost:5432/postgres
+          DIRECT_DATABASE_URL_TEST: postgres://rsl_migrator:ci_migrator@localhost:5432/postgres
 
-      # The builds need no runtime variables: the environment is validated on first request.
+      # The build needs no runtime variables: the environment is validated on first request.
       - run: pnpm build
-
-      - run: pnpm cf:build

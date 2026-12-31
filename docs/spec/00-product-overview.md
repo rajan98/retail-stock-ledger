@@ -57,7 +57,7 @@ e-way bill and return e-filing · WhatsApp/SMS API messaging · subscription bil
 |---|---|
 | Portability | No vendor SDK lock-in. DB = plain Postgres through Drizzle. Auth, storage, email and hosting sit behind adapters ([ADR-0001](../adr/0001-vendor-neutral-adapters.md)). |
 | Shared DB | Shares a Supabase Postgres database with another project. Everything lives in schema `rsl` with the `rsl_` prefix ([ADR-0003](../adr/0003-schema-rsl-and-prefix.md)). |
-| Hosting | Cloudflare Workers through OpenNext first. Must also run on Vercel and in Docker (GCP Cloud Run) without code changes ([ADR-0007](../adr/0007-hosting-cloudflare-opennext.md)). |
+| Hosting | Vercel first. Must also run on plain Node and in Docker (GCP Cloud Run) without code changes ([ADR-0015](../adr/0015-vercel-first-hosting.md)). |
 | Performance | POS item search < 300 ms p95; posting a 30-line bill < 1.5 s p95; dashboards < 2 s for one store with 1 year of data. |
 | Scale (design target) | ≤ 200 orgs, ≤ 5 stores per org, ≤ 20k items per org, ≤ 500 sales per store per day. |
 | Correctness | Money is never a float. Stock and money are append-only ledgers and can always be rebuilt from documents. |

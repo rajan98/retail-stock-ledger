@@ -78,14 +78,10 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     // Other build outputs and generated types.
-    ".open-next/**",
-    ".wrangler/**",
     "dist/**",
     "coverage/**",
     "playwright-report/**",
     "test-results/**",
-    "cloudflare-env.d.ts",
-    "worker-configuration.d.ts",
   ]),
 ]);
 

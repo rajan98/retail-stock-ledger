@@ -3,6 +3,7 @@
 ## 1. Physical layout and isolation
 
 - **Host:** the existing Supabase project, database `postgres`, which already contains the e-commerce project's tables (in `public`).
+  Local development and production share it for now ([ADR-0015](../adr/0015-vercel-first-hosting.md)).
 - **Isolation:** every RSL object lives in a dedicated Postgres **schema `rsl`**, and every object name also starts with
   `rsl_` ([ADR-0003](../adr/0003-schema-rsl-and-prefix.md)). In Postgres a *schema* is the namespace that separates
   tables inside one database. It gives the same separation the user wanted from "a separate DB", and it works with
@@ -21,8 +22,8 @@
 ### 1.1 Bootstrap SQL (one-time, run by the DB owner)
 
 [`db/bootstrap/00_rsl_bootstrap.sql`](../../db/bootstrap/00_rsl_bootstrap.sql) is the source of truth; the block below
-summarizes it. Replace the `<<…>>` placeholders at run time and never commit real passwords. Dev/test databases also
-run `db/bootstrap/dev_isolation_fixture.sql`.
+summarizes it. Replace the `<<…>>` placeholders at run time and never commit real passwords.
+`db/bootstrap/dev_isolation_fixture.sql` is only for CI and Docker databases. **Never run it on the shared project.**
 
 ```sql
 -- Run as the database owner (Supabase: role "postgres") in the SQL editor or psql.
@@ -251,7 +252,7 @@ begin raise exception 'RSL: % on % is not allowed (append-only ledger)', tg_op, 
 ## 8. Migrations
 
 - Tool: **drizzle-kit**. Config (`drizzle.config.ts`): `schemaFilter: ['rsl']`, `tablesFilter: ['rsl_*']`,
-  `migrations: { schema: 'rsl', table: 'rsl_drizzle_migrations' }`, `out: 'db/migrations'`, credentials from `DATABASE_MIGRATOR_URL`.
+  `migrations: { schema: 'rsl', table: 'rsl_drizzle_migrations' }`, `out: 'db/migrations'`, credentials from `DIRECT_DATABASE_URL`.
 - **Never** use `drizzle-kit push` against a shared or remote DB (local throwaway DB only).
 - `pnpm db:migrate` runs our own runner (`scripts/lib/migrate.ts`), not `drizzle-kit migrate`: drizzle's migrator always
   runs `CREATE SCHEMA`, which needs database-wide `CREATE` that `rsl_migrator` deliberately lacks. It keeps drizzle's
@@ -269,6 +270,7 @@ begin raise exception 'RSL: % on % is not allowed (append-only ledger)', tg_op, 
   categories) are created lazily by their modules on first use. Settings defaults live in code (not seeded).
 - `db/seeds/demo.ts` (local/staging only): a demo org with 2 stores, users per role, ~200 items across paint,
   adhesives and putty, suppliers, and sample bills and sales. It is generated synthetically and contains **no real client data**.
+  Never run it on a database that holds real data.
 
 ## 10. Backups and restore
 

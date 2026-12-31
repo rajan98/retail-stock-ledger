@@ -5,9 +5,9 @@ import { runMigrations } from "./lib/migrate";
 
 config({ path: ".env.local", quiet: true });
 
-const url = process.env.DATABASE_MIGRATOR_URL;
+const url = process.env.DIRECT_DATABASE_URL;
 if (!url) {
-  logger.error("DATABASE_MIGRATOR_URL is not set (.env.local or the environment, see .env.example)");
+  logger.error("DIRECT_DATABASE_URL is not set (.env.local or the environment, see .env.example)");
   process.exit(1);
 }
 

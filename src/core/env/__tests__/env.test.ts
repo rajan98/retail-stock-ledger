@@ -2,60 +2,49 @@ import { describe, expect, it } from "vitest";
 import { parseEnv } from "@/core/env";
 
 const base = {
-  APP_ENV: "local",
-  APP_URL: "http://localhost:3000",
-  DB_CONNECTION_MODE: "direct",
+  NEXT_PUBLIC_SITE_URL: "http://localhost:3000",
   DATABASE_URL: "postgres://localhost/test",
-  AUTH_SECRET: "a".repeat(32),
-  STORAGE_PROVIDER: "none",
-  CRON_SECRET: "c".repeat(16),
+  BETTER_AUTH_SECRET: "a".repeat(32),
 };
 
 const s3 = {
   S3_ENDPOINT: "https://s3.example.com",
   S3_REGION: "auto",
-  S3_ACCESS_KEY_ID: "key",
-  S3_SECRET_ACCESS_KEY: "secret",
-  S3_BUCKET: "bucket",
+  AWS_ACCESS_KEY_ID: "key",
+  AWS_SECRET_ACCESS_KEY: "secret",
 };
 
 describe("parseEnv", () => {
-  it("applies defaults", () => {
+  it("needs only the site URL, database URL and auth secret locally", () => {
     expect(parseEnv(base)).toMatchObject({
+      APP_ENV: "local",
       AUTH_PROVIDER: "better-auth",
-      S3_FORCE_PATH_STYLE: true,
+      STORAGE_PROVIDER: "none",
+      STORAGE_PRIVATE_BUCKET: "rsl-private",
       LOG_LEVEL: "info",
     });
+    expect(() => parseEnv({ ...base, DATABASE_URL: "" })).toThrow("DATABASE_URL");
   });
 
-  it.each(["direct", "pooled"])("requires DATABASE_URL in %s mode", (mode) => {
-    expect(() => parseEnv({ ...base, DB_CONNECTION_MODE: mode, DATABASE_URL: undefined })).toThrow(
-      "DATABASE_URL: Required",
-    );
+  it("derives APP_ENV from VERCEL_ENV and requires CRON_SECRET in production", () => {
+    expect(parseEnv({ ...base, VERCEL_ENV: "preview" }).APP_ENV).toBe("staging");
+    expect(() => parseEnv({ ...base, VERCEL_ENV: "production" })).toThrow("CRON_SECRET: Required");
+    expect(parseEnv({ ...base, VERCEL_ENV: "production", CRON_SECRET: "c".repeat(16) }).APP_ENV).toBe("production");
   });
 
-  it("does not require DATABASE_URL with hyperdrive", () => {
-    expect(() => parseEnv({ ...base, DB_CONNECTION_MODE: "hyperdrive", DATABASE_URL: undefined })).not.toThrow();
-  });
-
-  it("requires every S3_* variable when storage is s3", () => {
-    expect(() => parseEnv({ ...base, STORAGE_PROVIDER: "s3" })).toThrow(/S3_ENDPOINT.*S3_BUCKET/);
+  it("requires the variables of the selected storage provider", () => {
+    expect(() => parseEnv({ ...base, STORAGE_PROVIDER: "supabase" })).toThrow(/SUPABASE_URL.*SUPABASE_SECRET_KEY/);
     for (const key of Object.keys(s3)) {
       expect(() => parseEnv({ ...base, ...s3, STORAGE_PROVIDER: "s3", [key]: "" })).toThrow(`${key}: Required`);
     }
     expect(() => parseEnv({ ...base, ...s3, STORAGE_PROVIDER: "s3" })).not.toThrow();
   });
 
-  it("treats empty strings as unset", () => {
-    expect(parseEnv({ ...base, LOG_LEVEL: "", S3_ENDPOINT: "" })).toMatchObject({ LOG_LEVEL: "info" });
-    expect(() => parseEnv({ ...base, DATABASE_URL: "" })).toThrow("DATABASE_URL");
-  });
-
   it("never includes values in the error message", () => {
     const secrets = {
       APP_ENV: "leak-env",
-      APP_URL: "leak-url",
-      AUTH_SECRET: "leak-auth",
+      NEXT_PUBLIC_SITE_URL: "leak-url",
+      BETTER_AUTH_SECRET: "leak-auth",
       CRON_SECRET: "leak-cron",
       LOG_LEVEL: "leak-level",
       S3_FORCE_PATH_STYLE: "leak-bool",

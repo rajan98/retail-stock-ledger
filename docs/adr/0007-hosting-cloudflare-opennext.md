@@ -1,6 +1,6 @@
 # ADR-0007: Host on Cloudflare Workers via OpenNext; stay Vercel/Docker compatible
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0015](0015-vercel-first-hosting.md)
 - **Date:** 2026-12-31
 - **Related:** [10-deployment-and-environments.md](../spec/10-deployment-and-environments.md)
 

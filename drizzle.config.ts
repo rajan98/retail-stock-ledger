@@ -10,5 +10,5 @@ export default defineConfig({
   schemaFilter: ["rsl"],
   tablesFilter: ["rsl_*"],
   migrations: { schema: "rsl", table: "rsl_drizzle_migrations" },
-  dbCredentials: { url: process.env.DATABASE_MIGRATOR_URL ?? "" },
+  dbCredentials: { url: process.env.DIRECT_DATABASE_URL ?? "" },
 });

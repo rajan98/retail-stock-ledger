@@ -1,5 +1,5 @@
 // Golden rule 2: RSL lives only in schema rsl, and the runtime role can touch nothing else.
-// Needs db/bootstrap/00_rsl_bootstrap.sql and db/bootstrap/dev_isolation_fixture.sql on the test database.
+// Needs db/bootstrap/00_rsl_bootstrap.sql on the test database (dev_isolation_fixture.sql too on a throwaway one).
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { connectTestDb, getTestDbConfig } from "./test-db";
@@ -61,11 +61,14 @@ describe("database isolation", () => {
     expect([...unprefixed]).toEqual([]);
   });
 
-  it("denies rsl_app any read of another project's table", async () => {
-    const [fixture] = await migrator`select to_regclass('public.ecommerce_dummy') is not null as present`;
-    expect(fixture?.present, "run db/bootstrap/dev_isolation_fixture.sql on the test database").toBe(true);
-
-    await expect(attemptAsApp("select * from public.ecommerce_dummy limit 1")).rejects.toMatchObject(PERMISSION_DENIED);
+  it("gives rsl_app no privileges on any table outside its schema", async () => {
+    // The database is shared with another app, whose tables live in schema public.
+    const exposed = await migrator`
+      select c.relname as name
+        from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+         and has_table_privilege('rsl_app', c.oid, 'select, insert, update, delete, truncate')`;
+    expect([...exposed]).toEqual([]);
   });
 
   it.each(["rsl.rsl_isolation_denied", "public.isolation_denied"])("denies rsl_app CREATE TABLE %s", async (table) => {

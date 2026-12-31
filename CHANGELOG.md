@@ -10,6 +10,9 @@ Rules:
 
 ## [Unreleased]
 
+### Changed
+- Vercel-first hosting: aligned env names, one DB client per server instance, Cloudflare files and packages removed, manual CI, stricter isolation test ([change record](docs/changes/2026-12-31-005-vercel-first.md)).
+
 ### Added
 - App foundation: Next.js skeleton, core libraries, database bootstrap and migrations, CI, Cloudflare setup, `/api/health` ([change record](docs/changes/2026-12-31-004-p00-foundation.md)).
 

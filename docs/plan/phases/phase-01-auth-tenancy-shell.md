@@ -14,12 +14,14 @@
 1. Schemas: `rsl_users`, `rsl_auth_sessions`, `rsl_auth_accounts`, `rsl_auth_verifications` (camelCase TS keys that match
    Better Auth field names, snake_case columns). User additional fields: `platformRole`, `status`, `lastLoginAt`.
 2. `src/core/auth/provider.ts` (`AuthProvider` interface) + `src/core/auth/better-auth/` (config: drizzle adapter with
-   `modelName`s, UUID v7 ids, email+password, DB rate limiting, cookie settings, `trustedOrigins` from `APP_URL`).
+   `modelName`s, UUID v7 ids, email+password, DB rate limiting, cookie settings, `trustedOrigins` from `NEXT_PUBLIC_SITE_URL`, secret from `BETTER_AUTH_SECRET`).
    **Verify** custom id generation and table mapping work with the pinned Better Auth version. Record findings in the change record.
 3. `src/app/api/auth/[...all]/route.ts` delegates to `getAuth().handler`.
 4. Keep Better Auth sign-up and email-reset endpoints disabled; no email code ([ADR-0013](../../adr/0013-admin-provisioned-accounts.md)).
 5. Pages: `/login`, `/account/password`. Logout in the user menu. Disabled users cannot log in.
-6. `scripts/create-super-admin.ts` (`pnpm rsl:create-super-admin`, also resets that admin's password).
+6. `scripts/create-super-admin.ts` (`pnpm rsl:create-super-admin`, also resets that admin's password). It reads the
+   optional `ADMIN_EMAIL` / `ADMIN_PASSWORD` and prompts for unset values
+   ([Spec 05 §1](../../spec/05-auth-tenancy-rbac.md#1-authentication)).
 
 ### P01-T02 Tenancy data and authorization plumbing
 1. Schemas: `rsl_organizations`, `rsl_org_entitlements`, `rsl_stores`, `rsl_memberships`, `rsl_membership_stores`,

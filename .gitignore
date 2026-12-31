@@ -2,8 +2,6 @@
 .env
 .env.*
 !.env.example
-.dev.vars
-.dev.vars.*
 
 # Client data (Excel ledgers, exports): keep it local only
 /data/
@@ -22,8 +20,6 @@ Thumbs.db
 # Node / Next.js / build output
 node_modules/
 .next/
-.open-next/
-.wrangler/
 .vercel/
 out/
 build/

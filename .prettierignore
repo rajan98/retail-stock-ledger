@@ -1,6 +1,4 @@
 .next
-.open-next
-.wrangler
 node_modules
 pnpm-lock.yaml
 db/migrations/meta
@@ -8,4 +6,3 @@ docs
 .github
 *.md
 src/components/ui
-cloudflare-env.d.ts

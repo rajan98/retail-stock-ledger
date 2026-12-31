@@ -48,7 +48,7 @@ and WhatsApp sharing.
 ### 2.5 Printing and sharing
 - Print routes render `InvoiceTemplate` in `PrintLayout` (A4 or 58/80 mm thermal). Required GST invoice fields are in
   [06-ui-ux.md](../06-ui-ux.md) §6.
-- **Share on WhatsApp:** `createShareLink(saleId)` → `rsl_invoice_share_links` token → URL `APP_URL/i/<token>` →
+- **Share on WhatsApp:** `createShareLink(saleId)` → `rsl_invoice_share_links` token → URL `NEXT_PUBLIC_SITE_URL/i/<token>` →
   opens `https://wa.me/<phone>?text=<message with link>`. The public page is read-only and rate-limited, and the link expires per setting.
 
 ## 3. Tables

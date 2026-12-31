@@ -18,7 +18,7 @@
 - **multi-tenancy**: the platform super admin onboards organizations, an organization owns one or more stores, and users can access many stores. The store is switched from the top bar.
 
 Stack: **Next.js (App Router) + TypeScript + Drizzle ORM + PostgreSQL (hosted on Supabase, accessed as plain Postgres)**.
-The app is deployed to **Cloudflare Workers (OpenNext)** and stays Vercel-compatible and Docker-ready.
+The app is deployed to **Vercel** (Node serverless) and stays plain-Node and Docker-ready.
 
 ## 2. Mandatory reading order before any change
 
@@ -48,7 +48,7 @@ Custom agents are in `.github/agents/`: `rsl-builder` (implements), `rsl-reviewe
 ## 3. Golden rules (non-negotiable)
 
 1. **Vendor neutrality.** Never install or import `@supabase/*` or any other vendor SDK in app code. All vendor-specific
-   access goes through an **adapter** in `src/core/<capability>/` (db, auth, storage, email, runtime). Switching vendors
+   access goes through an **adapter** in `src/core/<capability>/` (db, auth, storage, email). Switching vendors
    must only mean changing the adapter implementation and environment configuration.
 2. **Database isolation.** All RSL database objects live in Postgres schema **`rsl`** and are prefixed **`rsl_`**
    (tables `rsl_items`, triggers `rsl_trg_*`, functions `rsl_fn_*`, indexes `rsl_idx_*`). Never read, alter or migrate any
@@ -68,9 +68,9 @@ Custom agents are in `.github/agents/`: `rsl-builder` (implements), `rsl-reviewe
 9. **Authorization on the server, every time.** Every server action or route handler goes through `defineAction()` /
    `defineRoute()`, which enforce authentication, membership, permissions (`requirePermission`) and entitlements
    (`requireEntitlement`). UI hiding alone is never authorization.
-10. **Runtime portability.** Code must run on Cloudflare Workers (`nodejs_compat`) **and** Node.js. This means no native
-    modules, no runtime filesystem access, no module-level DB connections, no in-process timers or background workers,
-    and no reliance on `middleware.ts`/`proxy.ts` for auth.
+10. **Runtime portability.** Code runs on Vercel (Node serverless) and plain Node/Docker: no runtime filesystem writes,
+    no in-process timers or background workers, no reliance on `middleware.ts`/`proxy.ts` for auth, and one lazily
+    created DB client per instance (never connect at import time).
 11. **Validate all input** with Zod schemas from the module's `validators.ts`. The client and server share the same schema.
 12. **Documentation is part of the work.** A change is not done until the docs listed in §5 are updated.
 13. **Never commit secrets or client data.** No `.env` files and no real client Excel files. Use `data/` (git-ignored) for local client files.
@@ -110,7 +110,7 @@ AGENTS.md / CLAUDE.md / CHANGELOG.md / README.md
   copilot-instructions.md      → points to AGENTS.md
   skills/<skill>/SKILL.md      → procedures (deployment, migrations, phases…)
   agents/*.agent.md            → custom agents (builder, reviewer, planner)
-  workflows/ci.yml             → lint + typecheck + tests (Phase 00)
+  workflows/ci.yml             → lint + typecheck + tests (manual run only)
 docs/
   README.md                    → documentation map
   spec/                        → THE specification (source of truth)
@@ -144,14 +144,15 @@ Module internal layout (same for every module, see `docs/spec/03-architecture.md
 | `pnpm dev` | Local dev server (Node) |
 | `pnpm build` | Next.js production build |
 | `pnpm lint` / `pnpm typecheck` / `pnpm format` | Quality gates |
-| `pnpm test` | Unit + integration tests (Vitest; integration needs the test database in `DATABASE_URL_TEST`). Unit only: `pnpm test --project unit` |
+| `pnpm test` | Unit + integration tests (Vitest). Integration needs `APP_ENV=local` and `DATABASE_URL_TEST` (or `RSL_ALLOW_SHARED_TEST_DB=true`, which **truncates `rsl` tables** in `DATABASE_URL`). Unit only: `pnpm test --project unit` |
 | `pnpm test:e2e` | Playwright end-to-end tests |
 | `pnpm db:generate` | Generate a migration from schema changes (drizzle-kit) |
 | `pnpm db:generate:custom --name=<name>` | Create an empty custom SQL migration (for approved triggers/functions) |
-| `pnpm db:migrate` | Apply migrations (uses `DATABASE_MIGRATOR_URL`) |
+| `pnpm db:migrate` | Apply migrations (uses `DIRECT_DATABASE_URL`) |
 | `pnpm db:seed` | Seed system data (idempotent) |
 | `pnpm rsl:create-super-admin` | Create or promote the platform super admin |
-| `pnpm cf:preview` / `pnpm cf:deploy` | Build and preview/deploy on Cloudflare Workers (OpenNext) |
+
+Run the quality gates locally before committing. GitHub Actions CI runs only when started manually.
 
 ## 8. Code conventions (summary; details in `docs/spec/03-architecture.md`)
 

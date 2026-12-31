@@ -113,7 +113,7 @@ Authorized. Use [store presets](11-restricted-access-and-store-profiles.md#4-sto
 
 - Print routes: `/app/[org]/[store]/sales/[id]/print?format=a4|thermal` and `/i/[token]?format=…` (public share).
 - Separate CSS for A4 (`@page { size: A4 }`) and thermal (`@page { size: 80mm auto }`, plus 58 mm). Printing is done
-  in the browser ("Save as PDF" covers the PDF need). No server-side PDF rendering ([ADR-0007](../adr/0007-hosting-cloudflare-opennext.md)).
+  in the browser ("Save as PDF" covers the PDF need). No server-side PDF rendering ([ADR-0015](../adr/0015-vercel-first-hosting.md)).
 - A GST tax invoice must show: store legal name, address, GSTIN and state; title "Tax Invoice" or "Bill of Supply";
   invoice number and date; customer name (+ GSTIN, address and place of supply for B2B); per-line HSN, qty, unit, rate,
   discount, taxable value, GST rate and amounts; totals with CGST/SGST/IGST; round-off; amount in words (Indian

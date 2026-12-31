@@ -1,14 +1,13 @@
-# OPTIONAL local database for people with Docker. The default dev/test database is a separate Supabase project.
+# OPTIONAL local database for people with Docker. The default is a Supabase project (see .env.example).
 # Throwaway passwords, bound to 127.0.0.1 only. Never use these anywhere else.
 #
 #   docker compose up -d          start (the bootstrap runs on the first start only)
 #   docker compose down -v        remove the database and start over
 #
 # .env.local values:
-#   DB_CONNECTION_MODE=direct
 #   DATABASE_URL=postgres://rsl_app:rsl_app@localhost:5432/postgres
-#   DATABASE_MIGRATOR_URL=postgres://rsl_migrator:rsl_migrator@localhost:5432/postgres
-#   DATABASE_URL_TEST / DATABASE_MIGRATOR_URL_TEST = the same two URLs, plus RSL_ALLOW_SHARED_TEST_DB=true
+#   DIRECT_DATABASE_URL=postgres://rsl_migrator:rsl_migrator@localhost:5432/postgres
+#   RSL_ALLOW_SHARED_TEST_DB=true
 #
 # Inline config content needs Docker Compose 2.23.1 or newer.
 

@@ -15,6 +15,7 @@ just by reading its record.
 ## Index (newest first)
 | Date | Record | Summary |
 |---|---|---|
+| 2026-12-31 | [005-vercel-first](2026-12-31-005-vercel-first.md) | Vercel-first hosting, env names, Cloudflare removal, shared database |
 | 2026-12-31 | [004-p00-foundation](2026-12-31-004-p00-foundation.md) | P00 app skeleton, core libraries, database plumbing, CI, Cloudflare |
 | 2026-12-31 | [003-pre-implementation-decisions](2026-12-31-003-pre-implementation-decisions.md) | Owner answers, plan fixes, subagent rules |
 | 2026-12-31 | [002-restricted-views](2026-12-31-002-restricted-views.md) | Owner access and store profiles |

@@ -11,9 +11,9 @@
 |---|---|---|---|---|---|
 | `requireLedgerAccess`, `scopeEntryVisibility` | `src/core/auth/ledger-access.ts`, `src/core/db/scope.ts` | Validate grant and constrain entries | actions, queries, exports | 01 | planned |
 | `resolveStoreProfile` | `src/core/settings/store-profile.ts` | Merge presentation defaults and store overrides | catalog, dashboard | 01 | planned |
-| `env`, `getEnv()`, `parseEnv()` | `src/core/env/env.ts` | Zod-validated environment accessor, parsed on first use (works on Workers + Node) | everything | 00 | done |
+| `env`, `getEnv()`, `parseEnv()` | `src/core/env/env.ts` | Zod-validated environment accessor, parsed on first use (works on Vercel + Node) | everything | 00 | done |
 | `newId()` | `src/core/ids/index.ts` | UUID v7 | all inserts | 00 | done |
-| `getDb()`, types `Db`, `Tx` | `src/core/db/client.ts` | Per-request Drizzle instance for `DB_CONNECTION_MODE`. Call once per action/route and pass it on | queries, services | 00 | done |
+| `getDb()`, types `Db`, `Tx` | `src/core/db/client.ts` | Lazily created shared client per server instance | queries, services | 00 | done |
 | `withTransaction(ctx, fn)` | `src/core/db/tx.ts` | Runs `fn(tx)` in a DB transaction (passes an existing tx through) | all posting services | 00 | done |
 | column helpers `id() money() rate() qty() pct() factor() bizDate() ts() enumText() enumCheck() stdColumns() docColumns() versionColumn()`, `DOC_STATUSES` | `src/core/db/columns.ts` | Consistent column types (not server-only, so drizzle-kit can load it) | every `schema.ts` | 00 | done |
 | `rsl` (pgSchema) | `src/core/db/rsl-schema.ts` (barrel: `src/core/db/schema.ts`) | `pgSchema('rsl')`; barrel exports all module schemas | drizzle config, modules | 00 | done |
@@ -25,7 +25,6 @@
 | `D()`, `sum()`, `roundMoney()`, `roundRate()`, `isZero()` | `src/core/money/decimal.ts` | Decimal math (decimal.js, HALF_UP). `D()` rejects fractional JS numbers: pass strings | tax, inventory, totals, reports | 00 | done |
 | `formatMoney()`, `formatQty()`, `formatRate()`, `formatPct()`, `amountInWords()` | `src/core/money/format.ts` | en-IN formatting | UI, print | 00 | done |
 | `toBusinessDate(instant, tz)`, `todayInStore(ctx)`, `fiscalYearOf(date)`, `formatDate()`, `formatDateTime()` | `src/core/dates/dates.ts` | Date logic; business dates are `yyyy-MM-dd` strings | numbering, documents, reports | 00 | done |
-| `getRuntime()`, `getPlatformBindings()`, `waitUntil()` | `src/core/runtime/` | Cloudflare/Node abstraction | db client | 00 | done |
 | `AuthProvider`, `getAuth()` | `src/core/auth/provider.ts` | Auth adapter | context, auth routes | 01 | planned |
 | `PERMISSIONS`, `ROLE_PERMISSIONS`, `requirePermission()`, `hasPermission()` | `src/core/auth/permissions.ts` | RBAC | actions, UI gates | 01 | planned |
 | `getRequestContext()`, `resolveTenant()` | `src/core/context/` | Build `RequestContext` | actions, pages | 01 | planned |

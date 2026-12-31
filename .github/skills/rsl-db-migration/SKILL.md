@@ -31,7 +31,8 @@ Spec: [04-database.md](../../../docs/spec/04-database.md). ADRs 0002, 0003, 0004
      for each row execute function rsl.rsl_fn_forbid_update_delete();
    ```
    (An integration test asserts that every `rsl` table with `updated_at` has the trigger.)
-4. `pnpm db:migrate` against your local DB → `pnpm test`.
+4. `pnpm db:migrate` (uses `DIRECT_DATABASE_URL`; this may be the shared Supabase database, so finish the review first)
+   → `pnpm test`.
 5. Update `docs/spec/04-database.md` (table catalog) + module spec "Tables".
 
 ## Destructive or risky changes (drop/rename column, type change, new NOT NULL)
@@ -46,8 +47,9 @@ If `main` received migrations after your branch was created:
 2. Delete **your** generated migration `.sql` files (and your entries from `meta/_journal.json` and your snapshot files).
 3. `pnpm db:generate` → it creates one fresh migration after main's.
 4. Recreate your custom SQL migrations (`pnpm db:generate:custom`) and paste their SQL back in.
-5. Fresh test DB: with Docker, `docker compose down -v && docker compose up -d db`. On the Supabase **dev/test project only**,
-   run `drop schema rsl cascade;` and then the bootstrap schema and grant statements. Then `pnpm db:migrate && pnpm test`.
+5. Fresh test DB: with Docker, `docker compose down -v && docker compose up -d db`. On a Supabase database **that holds no
+   real data only**, run `drop schema rsl cascade;` (never touch `public`) and then the bootstrap schema and grant
+   statements. Then `pnpm db:migrate && pnpm test`.
 
 ## Review checklist
 - [ ] Only schema `rsl`. Names follow the conventions.

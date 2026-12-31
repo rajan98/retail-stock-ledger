@@ -16,10 +16,14 @@ interface StorageAdapter {
   copy(fromKey: string, toKey: string): Promise<void>;
 }
 ```
-- `s3` implementation uses **aws4fetch** (SigV4 presigning, fetch-based, so it works on Workers and Node). It works with:
-  Supabase Storage S3 endpoint (now), Google Cloud Storage XML API with HMAC keys, Cloudflare R2 and AWS S3.
-- `memory` implementation for tests. `none` → every call throws `FEATURE_DISABLED`.
-- Switching vendor = change the `S3_*` env vars (+ copy objects with `rclone`). No code change.
+- `supabase` implementation calls the **Supabase Storage REST API with `fetch`** (no `@supabase/*` SDK), with
+  `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and the bucket `STORAGE_PRIVATE_BUCKET` (default `rsl-private`)
+  ([ADR-0015](../../adr/0015-vercel-first-hosting.md)). The secret key has project-wide access: server-only, used only here.
+  Verify in P09-T01 that signed upload URL lifetimes can meet the limit in [09-security.md](../09-security.md).
+- `s3` implementation uses **aws4fetch** (SigV4 presigning, fetch-based). It works with: Supabase Storage S3 endpoint,
+  Google Cloud Storage XML API with HMAC keys, Cloudflare R2 and AWS S3.
+- `memory` implementation for tests. `none` (default) → every call throws `FEATURE_DISABLED`.
+- Switching vendor = change `STORAGE_PROVIDER` and its env vars (+ copy objects with `rclone`). No code change.
 
 ## 3. Business rules
 1. Upload flow: client asks `createUpload({ purpose, entityType, entityId, contentType, size })` → server checks
@@ -40,6 +44,7 @@ interface StorageAdapter {
 | Concern | File |
 |---|---|
 | Adapter interface and factory | `src/core/storage/adapter.ts`, `src/core/storage/index.ts#getStorage` |
+| Supabase implementation | `src/core/storage/supabase.ts` |
 | S3 implementation | `src/core/storage/s3.ts` |
 | Memory implementation | `src/core/storage/memory.ts` |
 | Media services | `src/modules/media/service.ts` |

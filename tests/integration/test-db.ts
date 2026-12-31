@@ -38,27 +38,30 @@ export function getTestDbConfig(): TestDbConfig {
     throw new Error("Integration tests run only with APP_ENV=local or in CI (they TRUNCATE tables)");
   }
 
-  const appUrl = env.DATABASE_URL_TEST;
-  const migratorUrl = env.DATABASE_MIGRATOR_URL_TEST;
+  // With one shared database (RSL_ALLOW_SHARED_TEST_DB=true) the app URLs double as test URLs.
+  const sharedAllowed = env.RSL_ALLOW_SHARED_TEST_DB === "true";
+  const appUrl = env.DATABASE_URL_TEST || (sharedAllowed ? env.DATABASE_URL : undefined);
+  const migratorUrl = env.DIRECT_DATABASE_URL_TEST || (sharedAllowed ? env.DIRECT_DATABASE_URL : undefined);
   if (!appUrl || !migratorUrl) {
     throw new Error(
-      "Integration tests need DATABASE_URL_TEST (role rsl_app) and DATABASE_MIGRATOR_URL_TEST (role rsl_migrator) " +
-        "in .env.local or the environment. See .env.example. Unit tests only: pnpm test --project unit",
+      "Integration tests need DATABASE_URL_TEST (role rsl_app) and DIRECT_DATABASE_URL_TEST (role rsl_migrator), " +
+        "or RSL_ALLOW_SHARED_TEST_DB=true to use DATABASE_URL and DIRECT_DATABASE_URL. " +
+        "See .env.example. Unit tests only: pnpm test --project unit",
     );
   }
 
-  if (env.RSL_ALLOW_SHARED_TEST_DB !== "true") {
-    const inUse = (["DATABASE_URL", "DATABASE_MIGRATOR_URL"] as const).flatMap((name) => {
+  if (!sharedAllowed) {
+    const inUse = (["DATABASE_URL", "DIRECT_DATABASE_URL"] as const).flatMap((name) => {
       const url = env[name];
       return url ? [databaseKey(name, url)] : [];
     });
     const shared =
       inUse.includes(databaseKey("DATABASE_URL_TEST", appUrl)) ||
-      inUse.includes(databaseKey("DATABASE_MIGRATOR_URL_TEST", migratorUrl));
+      inUse.includes(databaseKey("DIRECT_DATABASE_URL_TEST", migratorUrl));
     if (shared) {
       throw new Error(
-        "The test database is the same as DATABASE_URL / DATABASE_MIGRATOR_URL and its tables would be TRUNCATED. " +
-          "Use a separate database, or set RSL_ALLOW_SHARED_TEST_DB=true for a single dev/test project.",
+        "The test database is the same as DATABASE_URL / DIRECT_DATABASE_URL and its tables would be TRUNCATED. " +
+          "Use a separate database, or set RSL_ALLOW_SHARED_TEST_DB=true.",
       );
     }
   }

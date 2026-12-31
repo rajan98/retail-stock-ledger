@@ -5,7 +5,7 @@
 | Level | Tool | Scope | Location | DB |
 |---|---|---|---|---|
 | Unit | Vitest | Pure functions: money, tax, WAC math, numbering format, alias normalization, permission maps, validators | `src/**/__tests__/*.test.ts` | none |
-| Integration | Vitest | Services against a **real Postgres** (posting, cancel/reversal, settlements, concurrency, tenant isolation, migrations apply cleanly) | `src/modules/*/__tests__/*.int.test.ts` | Dev: separate Supabase test project (session pooler, `DATABASE_URL_TEST`). CI: `postgres:17` service container |
+| Integration | Vitest | Services against a **real Postgres** (posting, cancel/reversal, settlements, concurrency, tenant isolation, migrations apply cleanly) | `src/modules/*/__tests__/*.int.test.ts`, `tests/integration/` | Dev: the shared database with `RSL_ALLOW_SHARED_TEST_DB=true` until real data exists, then a separate one (`DATABASE_URL_TEST`). CI: `postgres:17` service container |
 | Component | Vitest + Testing Library | Complex client components (`DocumentLinesEditor`, `PaymentSplitInput`, `AllocationGrid`) | `src/components/**/__tests__` | none |
 | E2E | Playwright | Critical user journeys in a browser | `tests/e2e/*.spec.ts` | Seeded local DB |
 
@@ -21,6 +21,7 @@
 - **Entitlements:** limits (`stores.max`, `users.max`, storage) and feature toggles.
 - **Period lock:** posting or cancelling on a closed day is rejected. It works after reopen.
 - **Migrations:** a fresh DB with `pnpm db:migrate` → schema matches the Drizzle schema (`drizzle-kit check`), and no object outside `rsl` is created.
+- **Database isolation:** `rsl_app` has no privileges on any table in `public`.
 
 ## 3. E2E journeys (Playwright)
 
@@ -34,10 +35,13 @@
 8. Daily summary entry for a past date.
 9. Import items from the CSV template.
 
-## 4. Quality gates (CI on every push and PR)
+## 4. Quality gates (local before committing; CI manual)
 
-`pnpm lint` → `pnpm typecheck` → `pnpm test` (unit + integration with a Postgres service container) → `pnpm build`
-→ `pnpm test:e2e` (on PRs to `main`). Failing any gate blocks merging.
+`pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build` → `pnpm test:e2e` (when UI flows change). Run them locally
+before committing. A failing gate blocks the commit and the merge.
+
+GitHub Actions CI repeats lint, typecheck, migration check, tests (Postgres service container) and build. It runs only
+when started manually (`workflow_dispatch`), is free for this public repo, and never deploys.
 
 Lint rules (ESLint flat config) include:
 - `no-restricted-imports`: block `@supabase/*` everywhere and `better-auth` outside `src/core/auth/better-auth`; block
@@ -49,9 +53,11 @@ Lint rules (ESLint flat config) include:
 ## 5. Test data
 - Factories in `tests/factories/` (one per entity) built on the services, not on raw inserts, so invariants hold.
 - Integration tests truncate `rsl` tables between files (`TRUNCATE … RESTART IDENTITY CASCADE` limited to schema `rsl`).
-- `truncateRsl()` and the integration setup run only with `APP_ENV=local` or in CI, never for staging or production.
-  They refuse a test database that is the same database as `DATABASE_URL`/`DATABASE_MIGRATOR_URL` (compared by project
-  and database, not URL text) unless `RSL_ALLOW_SHARED_TEST_DB=true` (one dev/test project).
+- `truncateRsl()` and the integration setup run only with `APP_ENV=local` (set explicitly) or in CI, never for staging
+  or production. They refuse a test database that is the same database as `DATABASE_URL`/`DIRECT_DATABASE_URL`
+  (compared by project and database, not URL text) unless `RSL_ALLOW_SHARED_TEST_DB=true`.
+- With that flag set and `DATABASE_URL_TEST`/`DIRECT_DATABASE_URL_TEST` unset, tests use `DATABASE_URL`/`DIRECT_DATABASE_URL`.
+  **Once real RSL data exists, remove the flag and use a separate test database.**
 - One test run at a time per database: integration files run serially, and parallel subagents do not run them.
 - Never use real client data in tests or seeds.
 
