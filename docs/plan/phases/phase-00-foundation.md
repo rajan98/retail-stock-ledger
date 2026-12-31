@@ -58,10 +58,10 @@ Implement per [07-shared-code-registry.md §1](../../spec/07-shared-code-registr
    [rsl-fresh-deployment](../../../.github/skills/rsl-fresh-deployment/SKILL.md). It does not block this phase.
 
 ## Acceptance criteria
-- [ ] Fresh clone + `.env.local` → `pnpm i` → `pnpm db:migrate` → `pnpm test` passes against the database. _(needs database)_
-- [ ] `pnpm build` succeeds. `pnpm dev` serves `/api/health` with `ok: true` against the dev database. _(health needs database)_
-- [ ] A manual CI run is green. _(not run yet)_
-- [ ] Isolation test proves `rsl_app` has no privileges on any table in `public`. _(not run)_
+- [x] Fresh clone + `.env.local` → `pnpm i` → `pnpm db:migrate` → `pnpm test` passes against the database (83 tests).
+- [x] `pnpm build` succeeds. `pnpm dev` serves `/api/health` with `ok: true` against the dev database.
+- [ ] A manual CI run is green. _(available once the workflow is on `main`)_
+- [x] Isolation test proves `rsl_app` has no privileges on any table in `public` (and cannot create there).
 - [x] AGENTS.md §7 commands are accurate. Pinned versions are recorded.
 
 ## Docs to update

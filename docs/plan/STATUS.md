@@ -7,8 +7,8 @@
 
 | Phase | Status | Branch / lane | Last updated | Notes |
 |---|---|---|---|---|
-| P00 Foundation | blocked | `phase/P00-foundation` | 2026-12-31 | Code done. Waiting on owner: run bootstrap SQL in the e-commerce Supabase project, create `.env.local` |
-| P01 Auth, tenancy, shell | not started | | | |
+| P00 Foundation | done | `phase/P00-foundation` | 2026-12-31 | Database verified. Owner ran `revoke create on schema public from public` |
+| P01 Auth, tenancy, shell | in progress | `phase/P01-auth-tenancy` | 2026-12-31 | |
 | P02 Catalog | not started | | | |
 | P03 Inventory core | not started | | | |
 | P04 Parties and ledger | not started | | | |
@@ -21,32 +21,11 @@
 | P11 Hardening and go-live | not started | | | |
 
 ## Current task
-**P00 Foundation**: code complete. After the owner actions below, in order:
-1. Run `pnpm db:migrate`.
-2. Run `pnpm test`.
-3. Run `pnpm dev` and check `/api/health` returns `ok: true`.
-
-Then **P01-T02** (contract step for P01). Deployment to Vercel comes later and is not a blocker.
+**P01**: contract step (P01-T02 schemas and authorization plumbing), then T01 + T03 in parallel, then T04–T06.
 
 ## Prerequisites (owner actions)
-| # | Action |
-|---|---|
-| a | In the **existing e-commerce Supabase project's** SQL editor, run [`00_rsl_bootstrap.sql`](../../db/bootstrap/00_rsl_bootstrap.sql) once, after replacing the two passwords (do not save the file with the passwords). Do **not** run `dev_isolation_fixture.sql` there |
-| b | Create `.env.local` containing exactly the lines below. Never paste passwords in chat |
-
-```dotenv
-APP_ENV=local
-NEXT_PUBLIC_SITE_URL=http://localhost:3000
-# e-commerce transaction pooler URL (port 6543), but user rsl_app.<ref> and the app password
-DATABASE_URL=
-# session pooler URL (port 5432), user rsl_migrator.<ref> and the migrator password
-DIRECT_DATABASE_URL=
-# new random value, 32+ characters; not the e-commerce one
-BETTER_AUTH_SECRET=
-RSL_ALLOW_SHARED_TEST_DB=true
-```
-
-URL-encode special characters in passwords.
+Done on 2026-12-31: bootstrap SQL, `.env.local`, `revoke create on schema public from public`. For P01: set
+`ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env.local` (or type them when `pnpm rsl:create-super-admin` asks).
 
 ## Open questions (ask the user; move to "Decisions" when answered)
 1. Final production domain name. Does not block work: `NEXT_PUBLIC_SITE_URL` is configuration.
@@ -71,7 +50,7 @@ URL-encode special characters in passwords.
 | 2026-12-31 | Barcode scanning out of scope for v1. Multiple users per store | [00-product-overview.md](../spec/00-product-overview.md) |
 
 ## Known gaps / tech debt
-- Integration tests and CI are unverified (see Current task). Nothing is deployed.
+- CI has not run yet (manual, available once the workflow is on `main`). Nothing is deployed.
 - **Shared database:** integration tests `TRUNCATE` `rsl` tables in the shared project (`RSL_ALLOW_SHARED_TEST_DB=true`).
   Before real RSL data exists, remove the flag and use a separate test database ([ADR-0015](../adr/0015-vercel-first-hosting.md)).
 - The isolation test covers table privileges in `public`, not functions. Checked 2026-12-31: the e-commerce app has no

@@ -26,3 +26,7 @@ alter role rsl_migrator set search_path = rsl, extensions, public;
 alter role rsl_app      set search_path = rsl, extensions, public;
 alter role rsl_app      set statement_timeout = '15s';
 alter role rsl_app      set idle_in_transaction_session_timeout = '30s';
+
+-- Older Postgres/Supabase projects let every role create objects in schema public (the isolation test fails).
+-- Postgres 15+ removes this by default. Run it only if the database owner agrees; "postgres" keeps its rights:
+--   revoke create on schema public from public;

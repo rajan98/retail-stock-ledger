@@ -50,6 +50,10 @@ alter role rsl_migrator set search_path = rsl, extensions, public;
 alter role rsl_app      set search_path = rsl, extensions, public;
 alter role rsl_app      set statement_timeout = '15s';
 alter role rsl_app      set idle_in_transaction_session_timeout = '30s';
+
+-- Older projects let every role create in schema public; Postgres 15+ does not. Only with the owner's agreement
+-- (the database owner "postgres" keeps its rights):
+--   revoke create on schema public from public;
 ```
 
 Verification queries (run as `rsl_app`, expected result in comments):
