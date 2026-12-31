@@ -30,7 +30,8 @@ import {
   updateItemGroup,
   updateUnit,
 } from "../service/masters";
-import { brandSchema, categorySchema, itemGroupSchema, unitSchema } from "../validators";
+import { createItem } from "../service/items";
+import { brandSchema, categorySchema, itemCreateSchema, itemGroupSchema, unitSchema } from "../validators";
 
 const current = vi.hoisted(() => ({ userId: null as string | null }));
 
@@ -65,7 +66,7 @@ const category = (name: string, parentId?: string, defaultGstRate?: string) =>
   categorySchema.parse({ name, parentId, defaultGstRate });
 const group = (name: string, brandId?: string, categoryId?: string) =>
   itemGroupSchema.parse({ name, brandId, categoryId });
-const unit = (code: string, name = code) => unitSchema.parse({ code, name, allowsDecimal: false });
+const unit = (code: string, allowsDecimal = false) => unitSchema.parse({ code, name: code, allowsDecimal });
 
 const auditActions = async (ctx: RequestContext, entityId: string) =>
   (
@@ -216,6 +217,15 @@ describe("units", () => {
     await expect(createUnit(b.ctx, unit("DRUM"))).resolves.toHaveProperty("id");
     const [row] = await getDb().select().from(units).where(eq(units.id, kg.id));
     expect(row).toMatchObject({ name: "Kilogram", isActive: true, orgId: null });
+  });
+
+  it("keeps decimals allowed once items with stock use the unit", async () => {
+    const { id } = await createUnit(a.ctx, unit("ROLLM", true));
+    const item = await createItem(a.ctx, itemCreateSchema.parse({ name: "Wire", baseUnitId: id, trackStock: true }));
+    await getDb().update(items).set({ baseUnitLocked: true }).where(eq(items.id, item.itemId));
+    await expect(
+      updateUnit(a.ctx, { id, code: "ROLLM", name: "Metres", allowsDecimal: false, isActive: true }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
   it("lists system and own units, keeping inactive ones only on the management list", async () => {

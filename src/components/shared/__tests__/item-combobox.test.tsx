@@ -99,6 +99,23 @@ describe("ItemCombobox", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("shows the stock on hand when the search supplies it", async () => {
+    const results = [
+      { ...item("1", "Primer 4 L", null), onHand: "12.000" },
+      { ...item("2", "Primer 1 L", null), onHand: "-2.000" },
+      { ...item("3", "Tinting charge", null), trackStock: false, onHand: null },
+    ];
+    render(<ItemCombobox search={vi.fn().mockResolvedValue(ok(results))} onSelect={vi.fn()} />);
+    open();
+    type("primer");
+    await screen.findByText("Primer 4 L");
+    const rows = screen.getAllByRole("option").map((row) => row.textContent);
+    expect(rows[0]).toContain("SKU-1 · 12 PCS in stock");
+    expect(rows[1]).toContain("-2 PCS in stock");
+    expect(rows[2]).not.toContain("in stock");
+    expect(screen.getByText("-2 PCS").className).toContain("text-destructive");
+  });
+
   it("shows the error of a failed search", async () => {
     const search = vi.fn().mockResolvedValue({ ok: false, error: { code: "FORBIDDEN", message: "Not allowed." } });
     render(<ItemCombobox search={search} onSelect={vi.fn()} />);

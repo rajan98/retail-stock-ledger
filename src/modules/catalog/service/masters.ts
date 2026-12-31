@@ -291,6 +291,15 @@ export async function updateUnit(ctx: RequestContext, input: UnitUpdateInput): P
       if (!before) throw new AppError("NOT_FOUND", "Unit not found.");
       if (before.orgId === null) throw new AppError("FORBIDDEN", "Standard units cannot be changed.");
       await assertNotSystemCode(tx, input.code);
+      if (before.allowsDecimal && !input.allowsDecimal) {
+        // Items with stock movements (locked base unit) may hold fractional quantities in this unit.
+        const [used] = await tx
+          .select({ id: items.id })
+          .from(items)
+          .where(and(scopeOrg(items, ctx), eq(items.baseUnitId, before.id), eq(items.baseUnitLocked, true)))
+          .limit(1);
+        if (used) throw new AppError("CONFLICT", "Items with stock use this unit, so it must keep allowing decimals.");
+      }
       const values = { ...unitValues(input), isActive: input.isActive };
       await tx
         .update(units)

@@ -1,10 +1,10 @@
 import "server-only";
 import { and, asc, count, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { z } from "zod";
 import type { TableSort } from "@/components/shared/data-table/search-params";
 import type { Db, Tx } from "@/core/db";
 import { scopeOrg } from "@/core/db/scope";
+import { isId } from "@/core/ids";
 import { getSetting, resolveStoreProfile, type ResolvedStoreProfile } from "@/core/settings";
 import { brands, items, itemUnitConversions, storeItems, units } from "../schema";
 import { listCategories } from "./masters";
@@ -14,7 +14,6 @@ type ItemScope = { db: Db | Tx; orgId: string; storeId: string | null };
 
 export const ITEM_SORT_IDS = ["name", "sku", "brand", "mrp", "price"] as const;
 type ItemSortId = (typeof ITEM_SORT_IDS)[number];
-
 /** Above any expected catalog size, so list filters see every match of a text search. */
 const SEARCH_LIMIT = 10_000;
 
@@ -25,6 +24,8 @@ export type ItemListParams = {
   categoryId?: string;
   groupId?: string;
   status?: string;
+  /** Only these items (e.g. the low-stock ones the route got from inventory); empty matches nothing. */
+  itemIds?: string[];
   sort?: TableSort | null;
   /** 1-based. */
   page?: number;
@@ -60,10 +61,7 @@ export async function getStoreCatalogProfile(ctx: ItemScope): Promise<ResolvedSt
   return resolveStoreProfile(profile, overrides);
 }
 
-const isId = (value: string | undefined): value is string => z.uuid().safeParse(value).success;
-
-/** The category and everything below it. */
-async function categoryTree(ctx: ItemScope, categoryId: string): Promise<string[]> {
+export async function categoryTree(ctx: ItemScope, categoryId: string): Promise<string[]> {
   const all = await listCategories(ctx);
   const ids = new Set([categoryId]);
   for (let size = 0; size !== ids.size;) {
@@ -155,6 +153,7 @@ export async function listItems(ctx: ItemScope, params: ItemListParams = {}) {
 
   const where = and(
     ranked ? inArray(items.id, ranked) : undefined,
+    params.itemIds ? inArray(items.id, params.itemIds) : undefined,
     isId(params.brandId) ? eq(items.brandId, params.brandId) : undefined,
     isId(params.categoryId) ? inArray(items.categoryId, await categoryTree(ctx, params.categoryId)) : undefined,
     isId(params.groupId) ? eq(items.itemGroupId, params.groupId) : undefined,

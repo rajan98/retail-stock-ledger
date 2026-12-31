@@ -55,7 +55,7 @@ Use [spec 04](04-database.md) conventions in schema `rsl`. No new triggers.
 | PIN and grant tables | `src/core/auth/schema.ts` (`ownerPins`, `ledgerUnlocks`) |
 | PIN and grant services | `src/modules/tenancy/ledger-access.ts`: `setOwnerPin`, `unlockLedger`, `switchLedgerView`, `lockLedger`, `clearOwnerPin`, `getLedgerStatus`, `UNLOCK_MINUTES` |
 | Actions and input rules | `src/modules/tenancy/ledger-actions.ts`, `ledger-validators.ts` (`PIN_LENGTH`, `ownerPinSchema`, `unlockSchema`) |
-| Request policy and predicates | `src/core/auth/ledger-access.ts#findLiveGrant`, `resolveEntryView` (sets `ctx.entryView` in `core/context/tenant.ts`; revokes on a store switch), `src/core/db/scope.ts#scopeEntryVisibility`; `requireLedgerAccess` (planned) |
+| Request policy and predicates | `src/core/auth/ledger-access.ts#findLiveGrant`, `resolveEntryView` (sets `ctx.entryView` in `core/context/tenant.ts`; revokes on a store switch), `requireLedgerAccess` (recheck when posting), `src/core/db/scope.ts#scopeEntryVisibility` |
 | Toggle and presets | `src/core/entitlements/registry.ts`, `src/modules/tenancy/service/organizations.ts#updateEntitlements`, `src/core/settings/registry.ts`, `src/core/settings/store-profile.ts#resolveStoreProfile` |
 | UI | `src/components/layout/ledger-view-switcher.tsx`, `src/modules/platform-admin/components/owner-pin-list.tsx`, `src/modules/tenancy/components/store-profile-form.tsx` |
 | Reporting (P08) | `src/modules/analytics/queries/kpis.ts`, `src/modules/analytics/report-registry.ts` → [dashboard and report routes](modules/analytics-and-reports.md#5-code-map) |
@@ -67,8 +67,9 @@ Use [spec 04](04-database.md) conventions in schema `rsl`. No new triggers.
 - A grant is usable only while it is newer than the last change of the entitlement, membership, PIN and password rows.
   These **implicit revocations take effect at once but are not audited separately** (the change itself is audited).
   PIN change and clear also set `revoked_at`.
-- Only the `views` purpose is used. `requireLedgerAccess`, `complete_export` and `day_reconciliation` (§2.5, §3) come with
-  the document phases.
+- Only the `views` purpose is used. `requireLedgerAccess(tx, ctx, visibility)` rechecks the grant when an internal
+  inventory document is posted or cancelled (P03); `complete_export` and `day_reconciliation` (§2.5, §3) come with later
+  phases.
 - **Suspended organizations can still unlock:** unlocking changes what an owner reads, not business data.
 - **Switching store locks on the server:** when a store is requested, `resolveEntryView` revokes this session's grant
   of the organization for any other store or the overview (`revokedAt`, audited as `ledger.lock`). Requests without a

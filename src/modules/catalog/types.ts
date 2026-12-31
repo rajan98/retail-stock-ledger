@@ -59,6 +59,8 @@ export type ItemSearchResult = {
   trackStock: boolean;
   /** The alias that matched, if the match came from one. */
   matchedAlias: string | null;
+  /** Stock in this store (base unit), when inventory supplies it. */
+  onHand?: string | null;
 };
 
 export type StoreItemPricing = {

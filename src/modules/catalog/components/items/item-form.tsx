@@ -24,7 +24,7 @@ import {
   type UnitOption,
 } from "../../types";
 import { itemCreateSchema } from "../../validators";
-import { CheckboxField } from "./checkbox-field";
+import { CheckboxField } from "@/components/shared/form/checkbox-field";
 import { decimalText } from "./format";
 
 export type ItemCreateValues = z.input<typeof itemCreateSchema>;

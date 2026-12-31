@@ -10,7 +10,14 @@ export * from "./service/masters";
 export { getStoreItemPricing, recordPriceChange, type PriceChange } from "./service/prices";
 
 export { getAliasNoiseWords, listItemAliases, type ItemAlias } from "./queries/aliases";
-export { getItem, getStoreCatalogProfile, listItems, type ItemDetail, type ItemListRow } from "./queries/items";
+export {
+  categoryTree,
+  getItem,
+  getStoreCatalogProfile,
+  listItems,
+  type ItemDetail,
+  type ItemListRow,
+} from "./queries/items";
 export { listBrands, listCategories, listItemGroups, listUnits } from "./queries/masters";
 export { listPriceHistory, type PriceHistoryRow } from "./queries/prices";
 export { findItemIds, searchItems } from "./queries/search";

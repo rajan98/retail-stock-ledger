@@ -1,25 +1,25 @@
 // Catalog journeys (docs/plan/phases/phase-02-catalog.md acceptance criteria), in an organization of their own.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { SUPER_ADMIN } from "./env";
-import { signIn } from "./helpers";
+import {
+  choose,
+  createItem,
+  createOrganizationWithCashier,
+  expectNoPageScroll,
+  openTab,
+  PHONE,
+  signIn,
+} from "./helpers";
 
 const OWNER = { email: "catalog-owner@e2e.test", password: "catalog-owner-password", name: "Catalog Owner" };
-const CASHIER = { email: "catalog-cashier@e2e.test", password: "catalog-cashier-password" };
+const CASHIER = { email: "catalog-cashier@e2e.test", password: "catalog-cashier-password", name: "Catalog Cashier" };
 const ORG = "catalog-e2e";
 const STORE = `/app/${ORG}/paint`;
 const ITEMS = `${STORE}/items`;
-const PHONE = { width: 375, height: 812 };
 
 // The spelling of the legacy ledger (01-legacy-ledger-analysis §2 row 1).
 const LEGACY_NAME = "Fevocol HeatX NF 1Lit";
 const LEGACY_ALIAS = "Fevicol Heatx NF (1-Liter)";
 const SHADE_NAME = "Asian Paints Apcolite Premium Enamel Signal Red 1 LTR";
-
-/** Picks an option of a Radix select. */
-async function choose(page: Page, trigger: string, option: string) {
-  await page.locator(trigger).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-}
 
 /** Adds a record on a catalog master page. An empty list offers the button twice. */
 async function addMaster(page: Page, path: string, noun: string, fill: (dialog: Locator) => Promise<void>) {
@@ -34,49 +34,6 @@ async function addMaster(page: Page, path: string, noun: string, fill: (dialog: 
   await expect(dialog).toBeHidden();
 }
 
-type NewItem = {
-  /** The name the form ends up with; typed unless a group suggests it. */
-  name: string;
-  group?: string;
-  shade?: string;
-  packSize: string;
-  packUnit: string;
-  mrp?: string;
-};
-
-/** Creates an item counted in pieces and returns the path of its page. */
-async function createItem(page: Page, item: NewItem): Promise<string> {
-  await page.goto(ITEMS);
-  await page.getByRole("link", { name: "Add item" }).first().click();
-  await expect(page.getByRole("heading", { name: "New item" })).toBeVisible();
-  if (item.group) await choose(page, "#item-group", item.group);
-  if (item.shade) await page.locator("#item-shade").fill(item.shade);
-  await page.locator("#item-pack-size").fill(item.packSize);
-  await choose(page, "#item-pack-unit", item.packUnit);
-  await choose(page, "#item-unit", "PCS · Pieces");
-  if (item.mrp) await page.locator("#item-mrp").fill(item.mrp);
-  if (!item.group) await page.locator("#item-name").fill(item.name);
-  await expect(page.locator("#item-name")).toHaveValue(item.name);
-  await page.getByRole("button", { name: "Create item" }).click();
-  await expect(page).toHaveURL(/\/items\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole("heading", { name: item.name })).toBeVisible();
-  return new URL(page.url()).pathname;
-}
-
-async function openTab(page: Page, name: string) {
-  const tab = page.getByRole("tab", { name, exact: true });
-  await tab.click();
-  await expect(tab).toHaveAttribute("aria-selected", "true");
-}
-
-/** The page itself never scrolls sideways; wide content scrolls inside its own container. */
-async function expectNoPageScroll(page: Page, where: string) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow, `horizontal page scroll on ${where}`).toBeLessThanOrEqual(0);
-}
-
 const priceRows = (page: Page) => page.getByRole("row").filter({ hasText: "Selling price" });
 
 test.describe.configure({ mode: "serial" });
@@ -85,32 +42,13 @@ let legacyItem = "";
 let shadeItem = "";
 
 test("the organization is set up with an owner and a cashier", async ({ page }) => {
-  await signIn(page, SUPER_ADMIN);
-  await page.goto("/platform/orgs/new");
-  await page.locator("#org-name").fill("Catalog E2E");
-  await expect(page.locator("#org-slug")).toHaveValue(ORG);
-  await choose(page, "#org-status", "Active");
-  await page.locator("#store-name").fill("Paint");
-  await page.locator("#store-code").fill("paint");
-  await page.locator("#store-prefix").fill("CP");
-  await page.locator("#owner-name").fill(OWNER.name);
-  await page.locator("#owner-email").fill(OWNER.email);
-  await page.locator("#owner-password").fill(OWNER.password);
-  await page.getByRole("button", { name: "Create organization" }).click();
-  await expect(page.getByRole("heading", { name: "Catalog E2E" })).toBeVisible();
-
-  await signIn(page, OWNER);
-  await page.goto(`/app/${ORG}/settings/users`);
-  await page.getByRole("button", { name: "Add user" }).first().click();
-  const dialog = page.getByRole("dialog");
-  await dialog.locator("#add-name").fill("Catalog Cashier");
-  await dialog.locator("#add-email").fill(CASHIER.email);
-  await dialog.locator("#add-password").fill(CASHIER.password);
-  // The only store is already chosen.
-  await expect(dialog.getByLabel("Paint")).toBeChecked();
-  await dialog.getByRole("button", { name: "Add user" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByText(CASHIER.email).first()).toBeVisible();
+  await createOrganizationWithCashier(page, {
+    name: "Catalog E2E",
+    slug: ORG,
+    docPrefix: "CP",
+    owner: OWNER,
+    cashier: CASHIER,
+  });
 });
 
 test("the owner adds brands, categories and groups, then items like the legacy ledger", async ({ page }) => {
@@ -146,7 +84,7 @@ test("the owner adds brands, categories and groups, then items like the legacy l
     ["5", "LTR", "LTR · Litre"],
     ["20", "LTR", "LTR · Litre"],
   ]) {
-    await createItem(page, {
+    await createItem(page, ITEMS, {
       name: `Fevicol HeatX ${packSize} ${unit}`,
       group: "Fevicol HeatX",
       packSize: packSize!,
@@ -158,7 +96,7 @@ test("the owner adds brands, categories and groups, then items like the legacy l
 
   // One group in two shades.
   for (const shade of ["Signal Red", "Ivory"]) {
-    const path = await createItem(page, {
+    const path = await createItem(page, ITEMS, {
       name: `Asian Paints Apcolite Premium Enamel ${shade} 1 LTR`,
       group: "Apcolite Premium Enamel",
       shade,
@@ -169,7 +107,12 @@ test("the owner adds brands, categories and groups, then items like the legacy l
   }
 
   // The legacy spelling, typed as it is on the bill and without a brand.
-  legacyItem = await createItem(page, { name: LEGACY_NAME, packSize: "1", packUnit: "LTR · Litre", mrp: "300" });
+  legacyItem = await createItem(page, ITEMS, {
+    name: LEGACY_NAME,
+    packSize: "1",
+    packUnit: "LTR · Litre",
+    mrp: "300",
+  });
 
   await page.goto(ITEMS);
   await expect(page.getByText("7 results")).toBeVisible();

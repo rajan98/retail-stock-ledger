@@ -1,1 +1,1 @@
-export { fiscalYearOf, formatDate, formatDateTime, toBusinessDate, todayInStore } from "./dates";
+export { fiscalYearOf, fiscalYearRange, formatDate, formatDateTime, toBusinessDate, todayInStore } from "./dates";

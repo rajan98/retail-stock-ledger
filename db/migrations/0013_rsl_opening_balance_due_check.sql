@@ -1,0 +1,1 @@
+ALTER TABLE "rsl"."rsl_party_opening_balances" ADD CONSTRAINT "rsl_ck_party_opening_balances_due" CHECK ("rsl"."rsl_party_opening_balances"."balance_due" >= 0 and "rsl"."rsl_party_opening_balances"."paid_total" <= "rsl"."rsl_party_opening_balances"."amount");

@@ -63,13 +63,32 @@ async function brandAndCategoryFilters(
   ];
 }
 
+/** Stock figures the items route takes from inventory (catalog does not import it). */
+export type ItemListStock = {
+  /** On hand of the given items, keyed by id; items without tracked stock are absent. */
+  onHand: (itemIds: string[]) => Promise<Record<string, string>>;
+  /** Items at or below their reorder level, for the low-stock filter. */
+  lowStockItemIds: () => Promise<string[]>;
+};
+
 /** `items`: the item list. */
-export async function ItemsScreen({ context, searchParams }: { context: RequestContext; searchParams: SearchParams }) {
+export async function ItemsScreen({
+  context,
+  searchParams,
+  stock,
+}: {
+  context: RequestContext;
+  searchParams: SearchParams;
+  stock?: ItemListStock;
+}) {
   const params = parseTableParams(searchParams, {
     sortableIds: ITEM_SORT_IDS,
-    filterKeys: ["brand", "category", "group", "status"],
+    filterKeys: ["brand", "category", "group", "status", "stock"],
   });
-  const profile = await getStoreCatalogProfile(context);
+  const [profile, lowStockIds] = await Promise.all([
+    getStoreCatalogProfile(context),
+    stock && params.filters.stock === "low" ? stock.lowStockItemIds() : undefined,
+  ]);
   const [{ rows, total }, filters, groups] = await Promise.all([
     listItems(context, {
       search: params.search,
@@ -77,6 +96,7 @@ export async function ItemsScreen({ context, searchParams }: { context: RequestC
       categoryId: params.filters.category,
       groupId: params.filters.group,
       status: params.filters.status,
+      itemIds: lowStockIds,
       sort: params.sort,
       page: params.page,
       pageSize: PAGE_SIZE,
@@ -84,6 +104,7 @@ export async function ItemsScreen({ context, searchParams }: { context: RequestC
     brandAndCategoryFilters(context, profile.fieldLabels),
     listItemGroups(context),
   ]);
+  const onHand = stock ? await stock.onHand(rows.map((row) => row.id)) : undefined;
   const canWrite = hasPermission(context, "catalog.write");
   const path = itemsPath(context);
 
@@ -111,6 +132,7 @@ export async function ItemsScreen({ context, searchParams }: { context: RequestC
         itemsPath={path}
         columns={profile.columns}
         labels={profile.fieldLabels}
+        onHand={onHand}
         filters={[
           ...filters,
           { key: "group", label: "Group", options: groups.map((g) => ({ value: g.id, label: g.name })) },
@@ -122,6 +144,7 @@ export async function ItemsScreen({ context, searchParams }: { context: RequestC
               { value: "inactive", label: "Inactive" },
             ],
           },
+          ...(stock ? [{ key: "stock", label: "Stock", options: [{ value: "low", label: "Low stock" }] }] : []),
         ]}
         onSetActive={canWrite ? setItemActiveAction.bind(null, tenantOf(context)) : undefined}
       />

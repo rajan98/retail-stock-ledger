@@ -10,8 +10,8 @@
 | P00 Foundation | done | `phase/P00-foundation` | 2026-12-31 | Database verified. Owner ran `revoke create on schema public from public`. Merged to `main` |
 | P01 Auth, tenancy, shell | done | `phase/P01-auth-tenancy` | 2026-12-31 | Merged to `main` with P02 |
 | P02 Catalog | done | `phase/P02-catalog` | 2026-12-31 | Review findings fixed. 365 unit, component and integration tests and 11 E2E journeys pass. Merged to `main` |
-| P03 Inventory core | not started | | | |
-| P04 Parties and ledger | not started | | | |
+| P03 Inventory core | done | `phase/P03-inventory-core` | 2027-01-01 | Review findings fixed. Merged to `main` with P04 |
+| P04 Parties and ledger | done | `phase/P04-parties` | 2027-01-01 | Review findings fixed. 572 unit, component and integration tests and 28 E2E journeys pass. Merged to `main` |
 | P05 Purchasing | not started | | | |
 | P06 Sales and invoicing | not started | | | |
 | P07 Cash and expenses | not started | | | |
@@ -21,18 +21,50 @@
 | P11 Hardening and go-live | not started | | | |
 
 ## Current task
-**P03 Inventory core** on branch `phase/P03-inventory-core`, starting from the
-[P02 handoff notes](phases/phase-02-catalog.md#handoff-notes). Lane B may run P09-T01..T03 in parallel.
+**Nothing is in progress.** P00–P04 are merged to `main`. Next: **P05 Purchasing**
+([brief](phases/phase-05-purchasing.md)); **P06 Sales** may run in a second lane ([plan §3](development-plan.md)).
+
+## Start here (new session, model or IDE)
+1. Read [AGENTS.md](../../AGENTS.md), this file, then the phase brief and its "Read first" list.
+2. Read the handoff notes of [P02](phases/phase-02-catalog.md#handoff-notes),
+   [P03](phases/phase-03-inventory-core.md#handoff-notes) and [P04](phases/phase-04-parties-ledger.md#handoff-notes), and
+   [07-shared-code-registry.md](../spec/07-shared-code-registry.md) before writing any function or component.
+3. Skills in `.github/skills/*/SKILL.md` are plain procedures: if your tool does not load them, open them yourself
+   (`rsl-implement-phase`, `rsl-db-migration`, `rsl-documentation`).
+4. Branch from `main`: `git checkout -b phase/P05-purchasing`.
+
+### How each phase has been built
+Serial contract first (schema, `types.ts`, `validators.ts`, migrations, commit), then parallel agents with separate
+folders if your tool supports them (otherwise do the units in order), then integrate (`index.ts`, nav), E2E journeys,
+code and security review, docs.
+
+### Commands and gotchas
+- Gates: `pnpm typecheck`, `pnpm lint`, `pnpm test` (about 2 min), `pnpm test:e2e` (builds first, about 4 min). Tests use
+  an embedded Postgres; Docker is not needed. The owner develops on Windows PowerShell.
+- Migrations: `pnpm db:generate --name=x`, then `pnpm db:generate:custom --name=x` for triggers and user foreign keys,
+  then `pnpm db:migrate` (the shared Supabase database, schema `rsl` only). Never edit an applied migration and never run
+  `drizzle-kit migrate` or `push`. Name any constraint that would exceed 63 characters.
+- Module imports: only another module's `index`, `types`, `validators` or `*actions` (lint enforces it). To read a table
+  the lint rule hides, import it from `@/core/db/schema`.
+- Tests that fake `entryView: "internal"` must mock `requireLedgerAccess` (see the inventory and parties tests).
+- `@testing-library/user-event` is not installed; component tests use `fireEvent`.
+- `.env.local` holds real secrets: never print or commit it. The GitHub repository is public.
 
 ## Prerequisites (owner actions)
-Done on 2026-12-31: bootstrap SQL, `.env.local`, `revoke create on schema public from public`, migrations
-`0000`–`0008` and the system seed. To try the app locally:
+Done: bootstrap SQL, `.env.local`, `revoke create on schema public from public`, migrations `0000`–`0013` and the
+system seed. To try the app locally:
 1. Set `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env.local`, or type them when asked.
 2. `pnpm rsl:create-super-admin`, then `pnpm dev`, and sign in at `/login`.
-3. Create an organization and store in the platform console, then open the store's **Items** page.
+3. Create an organization and store in the platform console, then add items, **Stock → Opening stock**, and suppliers
+   and customers with **Money → Opening balances**.
 
 ## Open questions (ask the user; move to "Decisions" when answered)
 1. Final production domain name. Does not block work: `NEXT_PUBLIC_SITE_URL` is configuration.
+2. Credit note numbers such as `PH/CN/26-27/00001` are 17 characters; GST allows 16. Shorten the format before P06?
+   (Suggested: the compact invoice style, e.g. `PHC2627-00001`.)
+3. Cashiers have `customer.write`, so they can turn on customer credit with no limit. Should only owners, admins and
+   managers be able to grant credit? (Suggested: yes. Ask before P06.)
+4. An open amount with no due date counts as overdue from the day after its date. Is that right? (Matters for P06 sales.)
 
 ## Decisions log (short; details in ADRs or change records)
 | Date | Decision | Where |
@@ -65,10 +97,11 @@ Done on 2026-12-31: bootstrap SQL, `.env.local`, `revoke create on schema public
   `SECURITY DEFINER` functions. Re-check if it adds any.
 - CI runs only manually and has no E2E step. There are no deploy workflows or cron jobs.
 - `/api/health` is public and does not use `defineRoute()`.
-- No nav entries for later modules yet; mobile navigation is minimal (Dashboard, Overview, More).
+- No nav entries for later modules yet.
 - TopBar quick actions (New Sale, Purchase) are deferred until their pages exist.
 - `jsdom` is held at 27 (Node 22.14). `DataTable` uses TanStack Table v9.
-- E2E covers journeys 1–2 and switching between two organizations. `DataTable` sorting and paging are not tested in the UI.
+- E2E covers onboarding, catalog, inventory and parties (`tests/e2e/*.spec.ts`). `DataTable` sorting and paging are not
+  tested in the UI.
 - The 30-day session cookie is only extended by server actions, not by page views: someone who only browses must sign in
   again 30 days after the cookie was last set.
 - An admin who set a member's password still knows it if an owner later promotes that member to owner. The member should
@@ -80,6 +113,9 @@ Done on 2026-12-31: bootstrap SQL, `.env.local`, `revoke create on schema public
 - No self-service password reset or invitations until email is added (backlog).
 - Whoever sets an owner's password (the super admin) knows it and could enrol that owner's first PIN. Owners should change
   their password, then set the PIN ([ADR-0013](../adr/0013-admin-provisioned-accounts.md)).
-- Catalog: no low-stock filter or on-hand column until P03; `ItemCombobox` is not on a page until P05/P06; clearing a
-  price adds no history row (audit only); an organization unit's code and decimal rule can still change after items use
-  it (restrict in P03); aliases carry no `entry_visibility`, so internal bills must not create them (P05).
+- Catalog: `ItemCombobox` is not on a sales or purchase page until P05/P06; clearing a price adds no history row (audit
+  only); aliases carry no `entry_visibility`, so internal bills must not create them (P05).
+- Inventory: no dead-stock status until P08; `useAutosaveDraft` is not used yet (purchase bills, P05); posted documents
+  keep no `confirmNegative` flag beyond the audit log.
+- Parties: balances and aging are per current store only; aging for a past date uses today's amounts still due; overdue
+  without a due date counts from the document date; the walk-in customer row is first created by sales (P06).

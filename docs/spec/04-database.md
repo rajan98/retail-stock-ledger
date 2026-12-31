@@ -171,29 +171,29 @@ for the rest. `created_by`/`updated_by` (and the org/store keys of PIN and unloc
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `rsl_document_sequences` | id, store_id, doc_type, fiscal_year (`2026-27`), prefix, next_value int, pad_length, updated_at · U(store_id,doc_type,fiscal_year) | Row-locked when numbering |
-| `rsl_stock_movements` | id, org_id, store_id, item_id, movement_type (`opening`\|`purchase`\|`purchase_return`\|`sale`\|`sale_return`\|`adjustment_in`\|`adjustment_out`\|`count_in`\|`count_out`\|`transfer_in`\|`transfer_out`), qty_in qty, qty_out qty, unit_cost rate, value money, balance_qty_after qty, avg_cost_after rate, business_date, doc_type, doc_id, doc_line_id, reverses_movement_id null, created_by, created_at · CK exactly one of qty_in/qty_out > 0 | **Append-only.** Index (store_id,item_id,created_at), (doc_type,doc_id) |
+| `rsl_document_sequences` | id, org_id, store_id, doc_type, fiscal_year (`2026-27`), prefix, next_value int, pad_length, updated_at · U(store_id,doc_type,fiscal_year) | Row-locked when numbering |
+| `rsl_stock_movements` | id, seq (identity, insert order), org_id, store_id, item_id, movement_type (`opening`\|`purchase`\|`purchase_return`\|`sale`\|`sale_return`\|`adjustment_in`\|`adjustment_out`\|`count_in`\|`count_out`\|`transfer_in`\|`transfer_out`), qty_in qty, qty_out qty, unit_cost rate, value money, balance_qty_after qty, avg_cost_after rate, business_date, doc_type, doc_id, doc_line_id, reverses_movement_id null (U), entry_visibility, created_by, created_at · CK exactly one of qty_in/qty_out > 0 | **Append-only.** Index (store_id,item_id,seq), (doc_type,doc_id) |
 | `rsl_stock_balances` | store_id, item_id (PK both), org_id, qty_on_hand qty, avg_cost rate, stock_value money, last_purchase_rate rate, last_purchase_date, last_sale_date, last_movement_at, updated_at | Cache maintained by `recordStockMovements()` |
-| `rsl_party_ledger_entries` | id, org_id, store_id, party_type (`supplier`\|`customer`), party_id, entry_date, doc_type, doc_id, debit money, credit money, narration, reverses_entry_id null, created_by, created_at · CK one side > 0 | **Append-only.** Index (party_type,party_id,entry_date) |
-| `rsl_settlements` | id, org_id, store_id, party_type, party_id, source_doc_type, source_doc_id, target_doc_type (`purchase_bill`\|`sale`\|`opening_balance`), target_doc_id, amount money, settled_date, voided_at null, voided_by, created_by, created_at | Allocation of payments/credits to bills, sales and opening balances |
-| `rsl_day_closings` | id, store_id, business_date (U per store), status (`open`\|`closed`), opening_cash, cash_sales, cash_receipts, cash_refunds, cash_supplier_payments, cash_expenses, expected_cash, counted_cash, variance, upi_total, card_total, bank_total, cheque_total, credit_sales_total, notes, closed_by, closed_at, reopened_by, reopened_at, reopen_reason, std | Table created in Phase 03 (lock check). Workflow in Phase 07 |
+| `rsl_party_ledger_entries` | id, seq (identity), org_id, store_id, party_type (`supplier`\|`customer`), party_id, entry_date, doc_type, doc_id, debit money, credit money, narration, reverses_entry_id null (U), entry_visibility, created_by, created_at · CK one side > 0 | **Append-only.** Index (party_type,party_id,entry_date), (store_id,party_type,party_id), (doc_type,doc_id) |
+| `rsl_settlements` | id, org_id, store_id, party_type, party_id, source_doc_type, source_doc_id, target_doc_type (`purchase_bill`\|`sale`\|`opening_balance`), target_doc_id, amount money, settled_date, entry_visibility, voided_at null, voided_by, created_by, created_at | Allocation of payments/credits to bills, sales and opening balances; voided, never deleted |
+| `rsl_day_closings` | id, org_id, store_id, business_date (U per store), status (`open`\|`closed`), opening_cash, cash_sales, cash_receipts, cash_refunds, cash_supplier_payments, cash_expenses, expected_cash, counted_cash, variance, upi_total, card_total, bank_total, cheque_total, credit_sales_total, bill_count, notes, closed_by, closed_at, reopened_by, reopened_at, reopen_reason, std | Table created in Phase 03 (lock check). Workflow in Phase 07 |
 
 ### 5.4 Inventory operations (module `inventory`)
 
 | Table | Key columns |
 |---|---|
-| `rsl_stock_adjustments` | id, org_id, store_id, doc, adjustment_date, reason (`damage`\|`expired`\|`theft_loss`\|`internal_use`\|`sample`\|`found`\|`correction`\|`opening`), notes, std |
-| `rsl_stock_adjustment_lines` | id, adjustment_id FK, line_no, item_id, direction (`in`\|`out`), qty, unit_id, conversion_factor, base_qty, unit_cost rate null (required for `in` when there is no avg), notes |
-| `rsl_stock_counts` | id, org_id, store_id, doc, count_date, scope (`all`\|`category`\|`brand`\|`custom`), scope_ref, notes, std |
-| `rsl_stock_count_lines` | id, count_id FK, item_id, system_qty qty (snapshot at start), counted_qty qty null, difference_qty qty, unit_cost rate, counted_by, counted_at |
+| `rsl_stock_adjustments` | id, org_id, store_id, doc, adjustment_date, reason (`damage`\|`expired`\|`theft_loss`\|`internal_use`\|`sample`\|`found`\|`correction`\|`opening`), notes, entry_visibility, version, std · U(store_id,doc_number) |
+| `rsl_stock_adjustment_lines` | id, adjustment_id FK (cascade), line_no, item_id, direction (`in`\|`out`), qty, unit_id, conversion_factor, base_qty, unit_cost rate null (per base unit; required for `in` when there is no avg), notes |
+| `rsl_stock_counts` | id, org_id, store_id, doc, count_date, scope (`all`\|`category`\|`brand`\|`custom`), scope_ref, notes, entry_visibility, version, std · U(store_id,doc_number) |
+| `rsl_stock_count_lines` | id, count_id FK (cascade), item_id, system_qty qty (snapshot at start), counted_qty qty null, expected_qty qty null (on hand when entered), difference_qty qty, unit_cost rate, counted_by, counted_at · U(count_id,item_id) |
 
 ### 5.5 Parties (module `parties`), org-level
 
 | Table | Key columns |
 |---|---|
-| `rsl_suppliers` | id, org_id, code, name, contact_person, phone, alt_phone, email, gstin, pan, state_code, address, payment_terms_days int, lead_time_days int, notes, is_active, version, std · U(org_id, lower(name)) |
-| `rsl_customers` | id, org_id, code, name, phone (U per org when not null), alt_phone, email, customer_type (`walk_in`\|`retail`\|`contractor`\|`painter`\|`business`), gstin, state_code, address, credit_enabled bool, credit_limit money null, is_walk_in bool (exactly one per org), notes, is_active, version, std |
-| `rsl_party_opening_balances` | id, org_id, store_id, party_type, party_id, doc, as_of_date, direction (`payable`\|`receivable`\|`advance`), amount money, paid_total (cache), balance_due (cache), payment_status, notes, std · U(store_id, party_type, party_id) where status <> 'cancelled' |
+| `rsl_suppliers` | id, org_id, code (U per org, `SUP-0001`), name, contact_person, phone, alt_phone, email, gstin, pan, state_code, address, payment_terms_days int, lead_time_days int, notes, is_active, version, std · U(org_id, lower(name)) |
+| `rsl_customers` | id, org_id, code (U per org, `CUS-0001`), name, phone (U per org when not null), alt_phone, email, customer_type (`walk_in`\|`retail`\|`contractor`\|`painter`\|`business`), gstin, state_code, address, credit_enabled bool, credit_limit money null, is_walk_in bool (at most one per org), notes, is_active, version, std · CK walk-in is active and never on credit |
+| `rsl_party_opening_balances` | id, org_id, store_id, party_type, party_id, doc, as_of_date, direction (`payable`\|`receivable`\|`advance`), amount money, paid_total (cache), balance_due (cache), payment_status, notes, entry_visibility, version, std · U(store_id, party_type, party_id) where status <> 'cancelled' · CK balance_due >= 0, paid_total <= amount |
 
 ### 5.6 Purchasing (module `purchasing`), store-level
 

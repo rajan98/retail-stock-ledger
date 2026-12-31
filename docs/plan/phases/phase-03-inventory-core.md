@@ -37,13 +37,24 @@
 3. `searchItemsWithStock`: pass it to `ItemCombobox`; add on-hand and low-stock filter to the item list from the route.
 
 ## Acceptance criteria
-- [ ] Opening stock → adjustment out → count → the stock card shows the correct running balance and value. `reconcileBalances` reports no diff.
-- [ ] Tax engine tests cover every rule in spec 02 §6.
-- [ ] Numbering is gap-free under 20 parallel posts (test).
-- [ ] Posting on a closed day (insert a closed `rsl_day_closings` row in the test) → `PERIOD_LOCKED`.
+- [x] Opening stock → adjustment out → count → the stock card shows the correct running balance and value. `reconcileBalances` reports no diff.
+- [x] Tax engine tests cover every rule in spec 02 §6.
+- [x] Numbering is gap-free under 20 parallel posts (test).
+- [x] Posting on a closed day (insert a closed `rsl_day_closings` row in the test) → `PERIOD_LOCKED`.
 
 ## Docs to update
 02-domain-model (if any rule was refined), modules/inventory, 04-database, 07 registry, STATUS, change records, CHANGELOG.
 
 ## Handoff notes
-_(fill at end)_
+**Built:** tax engine, numbering, day lock, lifecycle and document locking; stock ledger with WAC; shared document
+screens and lines editor; adjustments, opening stock, counts, stock list and cards. Code map in
+[modules/inventory.md §7](../../spec/modules/inventory.md#7-code-map).
+
+**For P04 and later:**
+- Post documents like `service/adjustments.ts`: `lockStoreDocument` → `assertTransition` → `assertDocumentVersion` →
+  `requireLedgerAccess` → `assertDocDateAllowed` + `assertDateOpen` → `nextDocumentNumber` → ledgers → `recordAudit`
+  (with `entryVisibility`), and `entryClassFor(ctx)` when creating.
+- Money math only through `core/tax` (`computeDocumentTotals`) and `core/money`.
+- Line grids reuse `DocumentLinesEditor` with `lineColumns`; document views reuse the header, actions bar and tabs.
+- Stock changes only through `recordStockMovements` / `reverseStockForDocument`.
+- P07 day closing must insert the day row if missing, then `SELECT … FOR UPDATE` before summing cash.

@@ -13,6 +13,7 @@ import { createMember, createStore } from "../../tenancy/service";
 import { createSuperAdmin, memberInput, setupOrg, storeInput, userContext } from "../../tenancy/__tests__/fixtures";
 import { addAliasAction, removeAliasAction, searchItemsAction } from "../alias-actions";
 import { itemSearchText } from "../naming";
+import { suppliers } from "../../parties/schema";
 import { listItemAliases } from "../queries/aliases";
 import { findItemIds, searchItems } from "../queries/search";
 import { brands, itemAliases, items, storeItems, units } from "../schema";
@@ -146,6 +147,17 @@ beforeAll(async () => {
   }
   // The same catalog name in another organization, to catch leaks.
   id.betaHeatx = await insertItem(b.orgId, { name: "Fevicol HeatX NF 1 L Beta", sku: "HX-1" });
+
+  await getDb()
+    .insert(suppliers)
+    .values(
+      [SUPPLIER_A, SUPPLIER_B].map((supplierId, i) => ({
+        id: supplierId,
+        orgId: a.orgId,
+        code: `SUP-${i + 1}`,
+        name: `Supplier ${i + 1}`,
+      })),
+    );
 
   await getDb()
     .insert(storeItems)
@@ -353,6 +365,11 @@ describe("tenant isolation", () => {
     await expect(removeAlias(storeB, { itemId: id.klear!, id: aliasId })).rejects.toMatchObject({
       code: "NOT_FOUND",
     });
+    await expect(addAlias(storeB, { itemId: id.betaHeatx!, alias: "B", supplierId: SUPPLIER_A })).rejects.toMatchObject(
+      {
+        code: "NOT_FOUND",
+      },
+    );
     expect(await listItemAliases(store, id.klear!)).toHaveLength(1);
     // Each organization has its own names.
     expect((await addAlias(storeB, { itemId: id.betaHeatx!, alias: "Alpha Secret Name" })).created).toBe(true);

@@ -26,6 +26,12 @@ export function fiscalYearOf(businessDate: string): string {
   return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
 }
 
+/** First and last day of the Indian fiscal year containing a business date. */
+export function fiscalYearRange(businessDate: string): { from: string; to: string } {
+  const start = Number(fiscalYearOf(businessDate).slice(0, 4));
+  return { from: `${start}-04-01`, to: `${start + 1}-03-31` };
+}
+
 /** Business date as `dd/MM/yyyy`. No time zone conversion. */
 export function formatDate(businessDate: string): string {
   const [year, month, day] = parseBusinessDate(businessDate);

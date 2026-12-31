@@ -28,12 +28,25 @@ Statement and Details tabs (other tabs show "available after Purchasing/Sales").
 Shared `PaymentSplitInput` and `AllocationGrid` components (with component tests).
 
 ## Acceptance criteria
-- [ ] Opening balance payable for a supplier → statement shows it → aging bucket is correct.
-- [ ] Walk-in customer is unique per org and cannot receive ledger entries (rejected by `postPartyLedger`).
-- [ ] Settlement engine handles FIFO across opening balance targets. Invariants hold.
+- [x] Opening balance payable for a supplier → statement shows it → aging bucket is correct.
+- [x] Walk-in customer is unique per org and cannot receive ledger entries (rejected by `postPartyLedger`).
+- [x] Settlement engine handles FIFO across opening balance targets. Invariants hold. (A store has one opening balance
+      per party, so FIFO over several documents is tested with a temporary bills table.)
 
 ## Docs to update
 modules/parties-and-ledger, 02-domain-model (if refined), 04-database, 07 registry, STATUS, change records, CHANGELOG.
 
 ## Handoff notes
-_(fill at end)_
+**Built:** suppliers, customers (walk-in, credit), party ledger, settlement engine, opening balances, statements, aging,
+party pages, payment split and allocation inputs, party pickers. Code map in
+[modules/parties-and-ledger.md §7](../../spec/modules/parties-and-ledger.md#7-code-map).
+
+**For P05 and P06:**
+- Register bills and sales in `SETTLEMENT_TARGETS` (settlements and aging use them) and `STATEMENT_DOCUMENTS`
+  (statement numbers); add their links and tabs in `components/party/screens.tsx`, and their rows to
+  `assertLedgerInvariants`. New target tables need the `balance_due >= 0` and `paid_total <= total` checks.
+- Money effects only through `postPartyLedger` / `reversePartyLedgerForDocument`; payments allocate with
+  `allocateSettlement` after locking their own row and checking the day lock and `requireLedgerAccess`.
+- Pickers: `SupplierCombobox` / `CustomerCombobox` with `search*Action` and `quickAdd*Action`; forms use
+  `PaymentSplitInput` and `AllocationGrid` and block submit unless the summary is `valid`.
+- Catalog supplier aliases: call `addAlias(ctx, { ..., supplierId, source: "purchase" })`.

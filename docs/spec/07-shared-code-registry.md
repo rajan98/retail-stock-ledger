@@ -11,11 +11,12 @@
 |---|---|---|---|---|---|
 | `findLiveGrant`, `resolveEntryView` | `src/core/auth/ledger-access.ts` | Live restricted-view grant of the exact scope; sets `ctx.entryView`; a store request revokes the session's grant for another scope | context, ledger services | 01 | done |
 | `containsPattern(search)` | `src/core/db/like.ts` | **The only** `ILIKE` escaping: finds user text literally anywhere | tenancy and platform-admin queries, search | 01 | done |
-| `requireLedgerAccess` | `src/core/auth/ledger-access.ts` | Require a grant for a purpose (complete export, reconciliation, writes) | document phases | 03+ | planned |
+| `requireLedgerAccess(tx, ctx, visibility)` | `src/core/auth/ledger-access.ts` | Recheck the owner's grant inside the transaction that posts or cancels an internal document | document services | 03 | done |
+| `lockStoreDocument()`, `assertDocumentVersion()`, `updateStoreDocument()` | `src/core/documents/store-document.ts` | Row lock, optimistic lock and versioned update of store documents | adjustments, counts, purchasing, sales | 03 | done |
 | `scopeEntryVisibility(table, ctx)` | `src/core/db/scope.ts` | Restrict rows to `ctx.entryView`. **Mandatory** on tables with `entry_visibility` | entry queries, audit | 01 | done |
 | `resolveStoreProfile()`, `storeProfileOverridesSchema`, `CATALOG_COLUMNS`, `DASHBOARD_CARDS` | `src/core/settings/store-profile.ts` | Merge presets and store overrides (`{ columns, fieldLabels, dashboardCards }`) | settings, catalog, dashboard | 01 | done |
 | `env`, `getEnv()`, `parseEnv()` | `src/core/env/env.ts` | Zod-validated environment accessor, parsed on first use (works on Vercel + Node) | everything | 00 | done |
-| `newId()` | `src/core/ids/index.ts` | UUID v7 | all inserts | 00 | done |
+| `newId()`, `isId()` | `src/core/ids/index.ts` | UUID v7; uuid check for ids from URLs | all inserts and queries | 00, 04 | done |
 | `getDb()`, types `Db`, `Tx` | `src/core/db/client.ts` | Lazily created shared client per server instance | queries, services | 00 | done |
 | `withTransaction(ctx, fn)` | `src/core/db/tx.ts` | Runs `fn(tx)` in a DB transaction (passes an existing tx through) | all posting services | 00 | done |
 | column helpers `id() money() rate() qty() pct() factor() bizDate() ts() enumText() enumCheck() stdColumns() docColumns() versionColumn() entryVisibility() entryVisibilityCheck()`, `DOC_STATUSES`, `ENTRY_VISIBILITIES` | `src/core/db/columns.ts` | Consistent column types (not server-only, so drizzle-kit can load it) | every `schema.ts` | 00, 01 | done |
@@ -34,7 +35,7 @@
 | `lockOrganization(tx, orgId)` | `src/core/tenancy/lock.ts` | Serialize per-organization checks (limits, SKU numbers) | tenancy, catalog | 02 | done |
 | `runSystemSeed(url)` | `scripts/lib/seed.ts` | Seed system data (units) | `db:seed`, tests, E2E | 02 | done |
 | `formatMoney()`, `formatQty()`, `formatRate()`, `formatPct()`, `amountInWords()` | `src/core/money/format.ts` | en-IN formatting | UI, print | 00 | done |
-| `toBusinessDate(instant, tz)`, `todayInStore(ctx)`, `fiscalYearOf(date)`, `formatDate()`, `formatDateTime()` | `src/core/dates/dates.ts` | Date logic; business dates are `yyyy-MM-dd` strings | numbering, documents, reports | 00 | done |
+| `toBusinessDate(instant, tz)`, `todayInStore(ctx)`, `fiscalYearOf(date)`, `fiscalYearRange(date)`, `formatDate()`, `formatDateTime()` | `src/core/dates/dates.ts` | Date logic; business dates are `yyyy-MM-dd` strings | numbering, documents, reports | 00, 04 | done |
 | `AuthProvider`, `getAuth()` | `src/core/auth/provider.ts` | Auth adapter | context, auth routes, account services | 01 | done |
 | `signIn()`, `consumePasswordAttempt()`, `PASSWORD_ATTEMPT_LIMIT` | `src/core/auth/sign-in.ts` | Anonymous sign-in; 5 attempts per 15 min counter | auth actions, PIN | 01 | done |
 | `signInAction`, `signOutAction`, `changePasswordAction` | `src/core/auth/actions.ts` | Account server actions | login, user menu | 01 | done |
@@ -53,13 +54,13 @@
 | `recordAudit(db, actor, event)` | `src/core/audit/record.ts` | Write an audit row; redacts secret keys | all services | 01 | done |
 | `ORG_ROLES`, `ORG_STATUSES`, `GST_REGISTRATION_TYPES`, `STORE_CODE_PATTERN`, `ORG_SLUG_PATTERN`, `ORG_PAGE_SEGMENTS` | `src/core/tenancy/types.ts` | Tenancy enumerations (client-safe) | schema, validators, UI | 01 | done |
 | `ENTRY_VIEWS`, `UNLOCKED_VIEWS`, `LEDGER_UNLOCK_PURPOSES` | `src/core/auth/types.ts` | Restricted-view enumerations | ledger access, UI | 01 | done |
-| `stripCostFields(ctx, rows)` | `src/core/auth/cost-visibility.ts` | Remove cost and profit fields without `cost.view` | queries returning cost | 03 | planned |
-| `nextDocumentNumber(tx, ctx, docType, date)` | `src/core/numbering/` | Gap-free per store/doc/FY number | every posting | 03 | planned |
-| `assertDateOpen(tx, storeId, date)` | `src/core/period-lock/` | Block posting or cancelling on closed days | every post/cancel | 03 | planned |
-| `assertDocDateAllowed(ctx, date)` | `src/core/period-lock/` | Future and backdate validation | every document | 03 | planned |
-| `computeLine()`, `computeDocumentTotals()`, `resolveTaxMode()`, `splitGst()`, `inclusiveToTaxable()` | `src/core/tax/gst.ts` | **The only GST/total calculator** (server + client) | purchase, sale, returns, POS UI | 03 | planned |
-| `allocateBillLevelAmounts()` | `src/core/tax/allocation.ts` | Spread bill discount and charges across lines (landed cost) | purchasing | 05 | planned |
-| `assertTransition(doc, from, to)` | `src/core/documents/lifecycle.ts` | Document status guard | all document services | 03 | planned |
+| `stripCostFields(ctx, rows, fields)` | `src/core/auth/cost-visibility.ts` | Null cost and profit fields without `cost.view` | queries returning cost | 03 | done |
+| `nextDocumentNumber(tx, ctx, docType, date)`, `formatDocumentNumber()` (`format.ts`, client-safe) | `src/core/numbering/` | Gap-free per store/doc/FY number | every posting | 03 | done |
+| `assertDateOpen(tx, ctx, date)` | `src/core/period-lock/` | Block posting or cancelling on closed days (locks the day row, creating an open one if missing) | every post/cancel | 03 | done |
+| `assertDocDateAllowed(ctx, date)` | `src/core/period-lock/` | Future and backdate validation | every document | 03 | done |
+| `computeLine()`, `computeDocumentTotals()`, `resolveTaxMode()`, `splitGst()`, `inclusiveToTaxable()`, `taxableToInclusive()` | `src/core/tax/gst.ts` | **The only GST/total calculator** (server + client) | purchase, sale, returns, POS UI | 03 | done |
+| `allocateBillLevelAmounts()` | `src/core/tax/allocation.ts` | Spread bill discount and charges across lines (landed cost) | tax engine, purchasing | 03 | done |
+| `assertTransition(from, to, label)`, `entryClassFor(ctx)`, `DOC_TYPES`, `DOC_PREFIXES`, `DOC_TYPE_LABELS` | `src/core/documents/` | Document status guard, visibility class of new documents, document kinds | all document services | 03 | done |
 | `StorageAdapter`, `getStorage()` | `src/core/storage/` | Object storage | media | 09 | planned |
 
 ## 2. Module public APIs (import only via `src/modules/<m>/index.ts`)
@@ -84,19 +85,20 @@
 | `resolveItemByAlias(ctx, text, {supplierId})`, `addAlias(ctx, input)` | catalog | Best match + candidates; learn a supplier name (accepts a `Tx`) | purchasing, import | 02 | done |
 | `recordPriceChange(tx, ctx, change)` | catalog | **The only** price writer: append history and update the current value | catalog, purchasing | 02 | done |
 | `getStoreItemPricing(ctx, itemId)` | catalog | Selling price, MRP, GST and tax-inclusive flag of one item (add a batch form in P06) | sales | 02 | done |
-| `recordStockMovements(tx, ctx, movements[])` | inventory | **The only writer** of stock movements and balances (locks, WAC, negative policy) | purchasing, sales, inventory | 03 | planned |
-| `reverseStockForDocument(tx, ctx, docType, docId)` | inventory | Mirror movements on cancel | all cancels | 03 | planned |
-| `getStockOnHand(ctx, itemIds)` | inventory | Current qty and avg | POS, purchase, reports | 03 | planned |
-| `searchItemsWithStock(ctx, q, opts)` | inventory | `searchItems` + stock on hand (current store only) | ItemCombobox after P03 | 03 | planned |
+| `recordStockMovements(tx, ctx, movements, options)` | inventory | **The only writer** of stock movements and balances (locks, WAC, negative policy) | purchasing, sales, inventory | 03 | done |
+| `reverseStockForDocument(tx, ctx, docType, docId)` | inventory | Mirror movements on cancel | all cancels | 03 | done |
+| `getStockOnHand(ctx, itemIds)` | inventory | Current qty and avg (blended: hide avg for `findItemsWithHiddenMovements` in partial views) | POS, purchase, reports | 03 | done |
+| `listItemMovements`, `listDocumentMovements`, `findItemsWithHiddenMovements` | inventory | Movements within the entry view | stock card, document ledger tabs | 03 | done |
+| `searchItemsWithStock(ctx, q, opts)`, `searchItemsWithStockAction` | inventory | `searchItems` + stock on hand (current store only) | ItemCombobox | 03 | done |
 | `updatePreferences(ctx, input)` | catalog (`service/preferences.ts`) | `updateSettings` plus catalog reindex when alias noise words change | preferences page | 02 | done |
 | `lockBaseUnits(tx, ctx, itemIds)` | catalog | Mark items whose base unit can no longer change | inventory ledger | 02 | done |
-| `reconcileBalances(ctx, storeId)` | inventory | Rebuild balances from movements | script, admin | 03 | planned |
-| `postPartyLedger(tx, ctx, entries[])` | parties | **The only writer** of party ledger entries | purchasing, sales, parties | 04 | planned |
-| `reversePartyLedgerForDocument(tx, ctx, docType, docId)` | parties | Mirror entries on cancel | all cancels | 04 | planned |
-| `allocateSettlement(tx, ctx, { source, targets | 'fifo' })` | parties | Create settlements + update the target's paid/balance/status | supplier payments, credit notes, returns, receipts, sale payments | 04 | planned |
-| `voidSettlementsForSource(tx, ctx, sourceType, sourceId)` | parties | Undo allocations on cancel | all cancels | 04 | planned |
-| `getPartyBalance(ctx, partyType, partyId, storeId?)`, `getAging(ctx, partyType, …)` | parties | Balances and aging buckets | party pages, dashboards, reports | 04 | planned |
-| `getWalkInCustomer(ctx)` | parties | The org's system walk-in customer | sales | 04 | planned |
+| `reconcileBalances(ctx, storeId, { apply })` | inventory | Rebuild balances from movements (`pnpm rsl:reconcile-stock`) | script, admin | 03 | done |
+| `postPartyLedger(tx, ctx, entries, options)` | parties | **The only writer** of party ledger entries | purchasing, sales, parties | 04 | done |
+| `reversePartyLedgerForDocument(tx, ctx, docType, docId)` | parties | Mirror entries on cancel | all cancels | 04 | done |
+| `allocateSettlement(tx, ctx, input)`, `listOpenTargets`, `lockSettlementSource`, `hasActiveSettlements`, `paymentStatusFor`, `SETTLEMENT_TARGETS` | parties | Create settlements + update the target's paid/balance/status; open targets FIFO | supplier payments, credit notes, returns, receipts, sale payments | 04 | done |
+| `voidSettlementsForSource(tx, ctx, sourceType, sourceId)` | parties | Undo allocations on cancel | all cancels | 04 | done |
+| `getPartyBalance(ctx, partyType, partyId)`, `getPartyBalances`, `getPartyStatement`, `getAging(ctx, partyType, { asOf })`, `getPartyFigures` | parties | Current-store balances, statements and aging buckets | party pages, dashboards, reports | 04 | done |
+| `getWalkInCustomer(ctx)` | parties | The org's system walk-in customer | sales | 04 | done |
 | `postPurchaseBill`, `cancelPurchaseBill` … | purchasing | Purchase lifecycle | actions, import | 05 | planned |
 | `postSale`, `cancelSale`, `createShareLink` … | sales | Sale lifecycle | actions | 06 | planned |
 | `getDayCashSummary(ctx, date)` | cash | Expected cash computation | day closing, dashboard | 07 | planned |
@@ -125,13 +127,18 @@
 | `MoneyInput`, `QtyInput`, `RateInput`, `PercentInput`, `DateInput` | `src/components/shared/form/decimal-inputs.tsx` | Decimal-safe inputs (string values) | 02 | done |
 | `ItemCombobox` | `src/components/shared/item-combobox.tsx` | Fuzzy item search with price (stock from P03), keyboard-first; search function passed as a prop | 02 | done |
 | `OptionSelect` | `src/components/shared/form/option-select.tsx` | Full-width select over `{ value, label }` with an optional "none" entry | 02 | done |
-| `SupplierCombobox`, `CustomerCombobox` (with quick-add) | `src/components/shared/party-combobox.tsx` | Party pickers | 04 | planned |
-| `DocumentLinesEditor` | `src/components/shared/document/lines-editor.tsx` | **One** line grid for all documents, configured by a column set | 03 | planned |
-| `DocumentTotalsPanel` | `src/components/shared/document/totals-panel.tsx` | Totals + GST breakup + round-off (uses `computeDocumentTotals`) | 03 | planned |
-| `DocumentActionsBar`, `DocumentStatusHeader`, `LedgerEffectsTab`, `AuditTab` | `src/components/shared/document/` | Document view chrome | 03 | planned |
-| `PaymentSplitInput` | `src/components/shared/payment-split-input.tsx` | Multi-mode payments (sales, receipts, supplier payments) | 04 | planned |
-| `AllocationGrid` | `src/components/shared/allocation-grid.tsx` | Allocate an amount to open bills or sales (FIFO autofill) | 04 | planned |
-| `DateRangePicker` (presets: today, yesterday, this week, month, FY) | `src/components/shared/date-range-picker.tsx` | Filters | 03 | planned |
+| `CancelReasonDialog` | `src/components/shared/document/cancel-reason-dialog.tsx` | "Why are you cancelling?" confirmation used by document and balance cancels | 04 | done |
+| `SupplierCombobox`, `CustomerCombobox` (with quick-add) | `src/components/shared/party-combobox.tsx` | Party pickers | 04 | done |
+| `SearchCombobox` | `src/components/shared/search-combobox.tsx` | Debounced, keyboard-first search popover behind the item and party pickers | 04 | done |
+| `CheckboxField` | `src/components/shared/form/checkbox-field.tsx` | Labelled checkbox form field | 04 | done |
+| `GSTIN_PATTERN`, `requiredText()`, `optionalText()`, `optionalMatching()`, `optionalGstin`, `optionalPhone`, `optionalEmail`, `optionalId`, `businessDate`, `isZeroText()` | `src/core/validation/fields.ts` | Shared input field rules | 04 | done |
+| `DocumentLinesEditor`, `lineColumns` | `src/components/shared/document/lines-editor.tsx` | **One** line grid for all documents, configured by a column set | 03 | done |
+| `DocumentTotalsPanel` | `src/components/shared/document/totals-panel.tsx` | Totals + GST breakup + round-off (uses `computeDocumentTotals`) | 03 | done |
+| `DocumentActionsBar`, `DocumentStatusHeader`, `LedgerEffectsTab`, `AuditTab` (data: `core/audit/queries.ts#listEntityAudit`) | `src/components/shared/document/` | Document view chrome | 03 | done |
+| `PaymentSplitInput` | `src/components/shared/payment-split-input.tsx` | Multi-mode payments (sales, receipts, supplier payments) | 04 | done |
+| `AllocationGrid` | `src/components/shared/allocation-grid.tsx` | Allocate an amount to open bills or sales (FIFO autofill) | 04 | done |
+| `paymentSummary()`, `allocationSummary()`, `positiveAllocations()`, `autoAllocate()`, `newPaymentRow()` | `src/components/shared/money-split.ts` | Client-safe math behind the two inputs; forms check `valid` before submit | 04 | done |
+| `DateRangePicker` (presets: today, yesterday, this week, month, FY) | `src/components/shared/date-range-picker.tsx` | Filters | 03 | done |
 | `ExportButton` | `src/components/shared/export-button.tsx` | CSV/XLSX export of the current table query | 08 | planned |
 | `KpiCard`, `ChartCard`, `TrendChart`, `BarList` | `src/components/shared/charts/` | Dashboards | 08 | planned |
 | `PrintLayout` (A4/thermal), `InvoiceTemplate` | `src/components/shared/print/` | Printing | 06 | planned |
@@ -143,5 +150,5 @@
 |---|---|---|---|---|
 | `useActionForm({ schema, action, defaultValues… })` | `src/hooks/use-action-form.ts` | RHF + Zod + server action + field errors + toasts | 01 | done |
 | `useHotkeys` | `src/hooks/use-hotkeys.ts` | Keyboard shortcuts (POS) | 06 | planned |
-| `useAutosaveDraft` | `src/hooks/use-autosave-draft.ts` | Draft autosave | 03 | planned |
+| `useAutosaveDraft` | `src/hooks/use-autosave-draft.ts` | Draft autosave to the server (never browser storage) | 03 | done |
 | `useStoreContext()`, `StoreContextProvider` | `src/hooks/use-store-context.ts` | Current org, store, permissions, entitlements on the client (tenant shell only) | 01 | done |
