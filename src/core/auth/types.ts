@@ -11,3 +11,7 @@ export type LedgerUnlockPurpose = (typeof LEDGER_UNLOCK_PURPOSES)[number];
 /** Which entries a request sees (spec 11 §1). */
 export const ENTRY_VIEWS = ["authorized", "internal", "consolidated"] as const;
 export type EntryView = (typeof ENTRY_VIEWS)[number];
+
+/** Views an owner can switch to after entering the PIN. */
+export const UNLOCKED_VIEWS = ["internal", "consolidated"] as const;
+export type UnlockedView = (typeof UNLOCKED_VIEWS)[number];

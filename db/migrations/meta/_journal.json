@@ -36,6 +36,13 @@
       "when": 1798729539451,
       "tag": "0004_rsl_store_doc_prefix_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798729732960,
+      "tag": "0005_rsl_ledger_unlock_view",
+      "breakpoints": true
     }
   ]
 }

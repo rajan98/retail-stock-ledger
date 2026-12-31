@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { bigint, boolean, check, index, integer, text, unique, uuid } from "drizzle-orm/pg-core";
 import { enumCheck, enumText, id, stdColumns, ts } from "@/core/db/columns";
 import { rsl } from "@/core/db/rsl-schema";
-import { LEDGER_UNLOCK_PURPOSES, PLATFORM_ROLES, USER_STATUSES } from "./types";
+import { LEDGER_UNLOCK_PURPOSES, PLATFORM_ROLES, UNLOCKED_VIEWS, USER_STATUSES } from "./types";
 
 export const users = rsl.table(
   "rsl_users",
@@ -125,12 +125,15 @@ export const ledgerUnlocks = rsl.table(
     // Null only for an organization overview grant; never a wildcard.
     storeId: uuid("store_id"),
     purpose: enumText("purpose", LEDGER_UNLOCK_PURPOSES).notNull(),
+    // The view picked after unlocking; kept server-side, never in the URL or browser storage.
+    view: enumText("view", UNLOCKED_VIEWS).notNull().default("internal"),
     createdAt: ts("created_at").notNull().defaultNow(),
     expiresAt: ts("expires_at").notNull(),
     revokedAt: ts("revoked_at"),
   },
   (t) => [
     enumCheck("rsl_ck_ledger_unlocks_purpose", t.purpose, LEDGER_UNLOCK_PURPOSES),
+    enumCheck("rsl_ck_ledger_unlocks_view", t.view, UNLOCKED_VIEWS),
     index("rsl_idx_ledger_unlocks_session_id").on(t.sessionId),
     index("rsl_idx_ledger_unlocks_org_user").on(t.orgId, t.userId),
   ],
