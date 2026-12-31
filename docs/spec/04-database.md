@@ -157,15 +157,15 @@ for the rest. `created_by`/`updated_by` (and the org/store keys of PIN and unloc
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `rsl_units` | id, org_id null (null = system unit), code (`PCS`,`BAG`,`KG`,`GM`,`LTR`,`ML`,`BOX`,`MTR`,`SET`,`PAIR`,`ROLL`), name, allows_decimal bool, std · U(org_id,code) | System units seeded |
+| `rsl_units` | id, org_id null (null = system unit), code (`PCS`,`BAG`,`KG`,`GM`,`LTR`,`ML`,`BOX`,`MTR`,`SET`,`PAIR`,`ROLL`), name, allows_decimal bool, is_active, std · U(org_id,code) nulls not distinct | System units seeded by `pnpm db:seed` |
 | `rsl_brands` | id, org_id, name, std, is_active · U(org_id, lower(name)) | |
-| `rsl_categories` | id, org_id, parent_id null, name, sort_order, std, is_active · U(org_id,parent_id,lower(name)) | 2 levels recommended (Paint › Primer) |
-| `rsl_item_groups` | id, org_id, name, brand_id null, category_id null, std, is_active | Product family |
-| `rsl_items` | id, org_id, sku (U per org, auto `ITM-000123` if blank), name (display), brand_id, category_id, item_group_id, shade, pack_size qty, pack_unit_id, base_unit_id, hsn_code, gst_rate pct, mrp money null, track_stock bool default true, base_unit_locked bool default false (set on first stock movement), description, image_media_id null, barcode null (future), is_active, version, std | Search index: GIN trigram on `name` |
-| `rsl_item_aliases` | id, org_id, item_id FK, supplier_id null, alias, alias_normalized, source (`manual`\|`purchase`\|`import`), created_at · U(org_id, supplier_id, alias_normalized) | Supplier-specific or global |
+| `rsl_categories` | id, org_id, parent_id null, name, sort_order, default_gst_rate pct null, std, is_active · U(org_id,parent_id,lower(name)) | 2 levels recommended (Paint › Primer). `default_gst_rate` suggests the GST of new items |
+| `rsl_item_groups` | id, org_id, name, brand_id null, category_id null, std, is_active · U(org_id, lower(name)) | Product family |
+| `rsl_items` | id, org_id, sku (U per org, auto `ITM-000123` if blank), name (display), brand_id, category_id, item_group_id, shade, pack_size qty, pack_unit_id, base_unit_id, hsn_code, gst_rate pct, mrp money null, track_stock bool default true, base_unit_locked bool default false (set on first stock movement), description, image_media_id null, barcode null (future), is_active, search_text, version, std | `search_text` = normalized name, shade and brand (`itemSearchText`), GIN trigram index |
+| `rsl_item_aliases` | id, org_id, item_id FK, supplier_id null, alias, alias_normalized, source (`manual`\|`purchase`\|`import`), created_by, created_at · U(org_id, supplier_id, alias_normalized) nulls not distinct | Supplier-specific or global. GIN trigram on `alias_normalized` |
 | `rsl_item_unit_conversions` | id, item_id FK, unit_id FK, factor_to_base factor, is_purchase_default, is_sale_default · U(item_id,unit_id) | e.g., BOX = 12 PCS |
-| `rsl_store_items` | id, store_id, item_id, selling_price rate null, price_includes_tax bool default true, min_selling_price rate null, reorder_level qty null, reorder_qty qty null, rack_location, is_listed bool default true, version, std · U(store_id,item_id) | Per-store pricing and stock settings |
-| `rsl_item_price_history` | id, org_id, store_id null, item_id, price_type (`mrp`\|`selling`\|`purchase`), old_value rate null, new_value rate, effective_date, source_doc_type, source_doc_id, supplier_id null, source (`manual`\|`purchase_post`\|`legacy_import`), changed_by, created_at | **Append-only** |
+| `rsl_store_items` | id, org_id, store_id, item_id, selling_price rate null, price_includes_tax bool, min_selling_price rate null, reorder_level qty null, reorder_qty qty null, rack_location, is_listed bool default true, version, std · U(store_id,item_id) | Per-store pricing and stock settings. New rows take the store setting `sales.default_price_includes_tax` |
+| `rsl_item_price_history` | id, org_id, store_id null, item_id, price_type (`mrp`\|`selling`\|`purchase`), old_value rate null, new_value rate, effective_date, source_doc_type, source_doc_id, supplier_id null, source (`manual`\|`purchase_post`\|`legacy_import`), changed_by, entry_visibility, created_at | **Append-only** (trigger). Read with `scopeEntryVisibility` |
 
 ### 5.3 Core ledgers (modules `inventory`, `parties`, `core/numbering`, `core/period-lock`)
 
@@ -256,7 +256,7 @@ begin raise exception 'RSL: % on % is not allowed (append-only ledger)', tg_op, 
 
 - Every FK column used in joins gets an index.
 - Store-scoped documents: `(store_id, <date_col> desc)` and `(store_id, status)`. Doc numbers: U `(store_id, doc_number)`.
-- Items: GIN trigram on `name` and `rsl_item_aliases.alias_normalized`. B-tree on `(org_id, sku)`.
+- Items: GIN trigram on `rsl_items.search_text` and `rsl_item_aliases.alias_normalized`. B-tree on `(org_id, sku)`.
 - Ledgers: `(store_id, item_id, created_at)` and `(party_type, party_id, entry_date)`.
 - Partial indexes for open items: e.g. `rsl_purchase_bills (supplier_id) where payment_status <> 'paid' and status = 'posted'`.
 - Re-check with `EXPLAIN ANALYZE` for every report query in Phase 08.

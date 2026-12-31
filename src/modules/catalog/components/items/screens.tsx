@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { hasPermission } from "@/core/auth/permissions";
 import type { RequestContext } from "@/core/context";
 import { getSetting } from "@/core/settings";
+import type { CatalogColumn } from "@/core/settings/store-profile";
 import {
   bulkUpdateStorePricingAction,
   createItemAction,
@@ -51,10 +52,13 @@ async function formOptions(context: RequestContext): Promise<ItemFormOptions> {
   return { brands, categories, groups, units };
 }
 
-async function brandAndCategoryFilters(context: RequestContext): Promise<DataTableFilter[]> {
+async function brandAndCategoryFilters(
+  context: RequestContext,
+  labels: Record<CatalogColumn, string>,
+): Promise<DataTableFilter[]> {
   const [brands, categories] = await Promise.all([listBrands(context), listCategories(context)]);
   return [
-    { key: "brand", label: "Brand", options: brands.map((b) => ({ value: b.id, label: b.name })) },
+    { key: "brand", label: labels.brand, options: brands.map((b) => ({ value: b.id, label: b.name })) },
     { key: "category", label: "Category", options: categories.map((c) => ({ value: c.id, label: c.path })) },
   ];
 }
@@ -65,7 +69,8 @@ export async function ItemsScreen({ context, searchParams }: { context: RequestC
     sortableIds: ITEM_SORT_IDS,
     filterKeys: ["brand", "category", "group", "status"],
   });
-  const [{ rows, total }, profile, filters, groups] = await Promise.all([
+  const profile = await getStoreCatalogProfile(context);
+  const [{ rows, total }, filters, groups] = await Promise.all([
     listItems(context, {
       search: params.search,
       brandId: params.filters.brand,
@@ -76,8 +81,7 @@ export async function ItemsScreen({ context, searchParams }: { context: RequestC
       page: params.page,
       pageSize: PAGE_SIZE,
     }),
-    getStoreCatalogProfile(context),
-    brandAndCategoryFilters(context),
+    brandAndCategoryFilters(context, profile.fieldLabels),
     listItemGroups(context),
   ]);
   const canWrite = hasPermission(context, "catalog.write");
@@ -254,6 +258,7 @@ export async function BulkPricingScreen({
   searchParams: SearchParams;
 }) {
   const params = parseTableParams(searchParams, { filterKeys: ["brand", "category"] });
+  const profile = await getStoreCatalogProfile(context);
   const [{ rows, total }, filters] = await Promise.all([
     listItems(context, {
       search: params.search,
@@ -263,7 +268,7 @@ export async function BulkPricingScreen({
       page: params.page,
       pageSize: BULK_PAGE_SIZE,
     }),
-    brandAndCategoryFilters(context),
+    brandAndCategoryFilters(context, profile.fieldLabels),
   ]);
   const path = itemsPath(context);
   return (
@@ -278,6 +283,7 @@ export async function BulkPricingScreen({
         totalCount={total}
         pageSize={BULK_PAGE_SIZE}
         filters={filters}
+        labels={profile.fieldLabels}
         onSave={bulkUpdateStorePricingAction.bind(null, tenantOf(context))}
       />
     </>

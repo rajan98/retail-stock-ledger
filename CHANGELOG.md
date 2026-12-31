@@ -19,6 +19,7 @@ Rules:
 - Vercel-first hosting: aligned env names, one DB client per server instance, Cloudflare files and packages removed, manual CI, stricter isolation test ([change record](docs/changes/2026-12-31-005-vercel-first.md)).
 
 ### Added
+- Catalog: brands, categories, groups, units, items with per-store pricing and price history, bulk pricing, aliases and fuzzy search ([change record](docs/changes/2026-12-31-007-p02-catalog.md)).
 - Sign-in, organizations, stores and users, app shell with store switcher, platform console, owner-only restricted views and store profiles ([change record](docs/changes/2026-12-31-006-p01-auth-tenancy.md)).
 - App foundation: Next.js skeleton, core libraries, database bootstrap and migrations, CI, Cloudflare setup, `/api/health` ([change record](docs/changes/2026-12-31-004-p00-foundation.md)).
 

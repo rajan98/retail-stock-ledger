@@ -28,13 +28,29 @@ Schema `rsl_item_price_history` (+ append-only trigger). `recordPriceChange()`. 
 `items/bulk-pricing` grid. `getStoreItemPricing()`.
 
 ## Acceptance criteria
-- [ ] Create ~30 items modelled on the legacy file (e.g., one group with 4 pack sizes, shades) in the UI. Search finds
-      "fevicol heatx 1l" from "Fevocol HeatX NF 1Lit"-style input in < 300 ms locally.
-- [ ] Price changes show in history with user and time. Posted history rows cannot be updated (trigger test).
-- [ ] Cashier can read but not edit items. Tenant isolation tests for all catalog queries.
+- [x] Create ~30 items modelled on the legacy file (e.g., one group with 4 pack sizes, shades) in the UI. Search finds
+      "fevicol heatx 1l" from "Fevocol HeatX NF 1Lit"-style input in < 300 ms locally. (The browser journey creates 7
+      such items; integration tests cover ~30 legacy-like items and the 300 ms target with about 4,000 items.)
+- [x] Price changes show in history with user and time. Posted history rows cannot be updated (trigger test).
+- [x] Cashier can read but not edit items. Tenant isolation tests for all catalog queries.
 
 ## Docs to update
 modules/catalog (code map), 04-database, 07 registry, STATUS, change records, CHANGELOG.
 
 ## Handoff notes
-_(fill at end)_
+**Built:** masters, items, store pricing, unit conversions, append-only price history, bulk pricing, aliases, fuzzy
+search, `ItemCombobox`, decimal inputs. Code map in [modules/catalog.md §8](../../spec/modules/catalog.md#8-code-map).
+Built by three parallel subagents after a serial contract step (schema, validators, seed).
+
+**Deviations (spec updated):** `categories.default_gst_rate`, `items.search_text`, `store_items.org_id`,
+`units.is_active`, `price_history.entry_visibility`; store pricing uses optimistic locking; preferences are saved by
+`catalog.updatePreferences` so noise-word changes reindex the catalog.
+
+**For P03 and later:**
+- Call `lockBaseUnits(tx, ctx, itemIds)` when posting the first stock movement of an item.
+- Add low-stock and on-hand columns to `listItems`; extend search with stock in `inventory.searchItemsWithStock`.
+- Purchase posting writes prices only through `recordPriceChange` and learns names with `addAlias(..., source: "purchase")`.
+  Internal bills must not create aliases (spec 11 §3).
+- `ItemCombobox` is not used on a page yet; P05/P06 line editors pass `searchItemsAction`.
+- `getStoreItemPricing` takes one item; add a batch form for sales (P06).
+- P04 adds the supplier foreign keys and checks the supplier belongs to the organization in `addAlias`.

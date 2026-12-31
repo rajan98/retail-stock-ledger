@@ -7,6 +7,7 @@ import { Controller, useWatch } from "react-hook-form";
 import type { z } from "zod";
 import { MoneyInput, PercentInput, QtyInput } from "@/components/shared/form/decimal-inputs";
 import { FormError, FormField, TextAreaField, TextField } from "@/components/shared/form/form-fields";
+import { OptionSelect } from "@/components/shared/form/option-select";
 import { Button } from "@/components/ui/button";
 import { FieldGroup, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -25,7 +26,6 @@ import {
 import { itemCreateSchema } from "../../validators";
 import { CheckboxField } from "./checkbox-field";
 import { decimalText } from "./format";
-import { OptionSelect } from "./option-select";
 
 export type ItemCreateValues = z.input<typeof itemCreateSchema>;
 export type ItemUpdateValues = ItemCreateValues & { id: string; version: number };
@@ -126,8 +126,11 @@ export function ItemForm(props: ItemFormProps) {
   const chooseGroup = (groupId: string) => {
     form.setValue("itemGroupId", groupId);
     const chosen = options.groups.find((g) => g.id === groupId);
-    if (chosen?.brandId && !form.getValues("brandId")) form.setValue("brandId", chosen.brandId);
-    if (chosen?.categoryId && !form.getValues("categoryId")) chooseCategory(chosen.categoryId);
+    // Only active ones: an inactive brand or category cannot be saved on an item.
+    const brandId = options.brands.find((b) => b.id === chosen?.brandId && b.isActive)?.id;
+    const categoryId = options.categories.find((c) => c.id === chosen?.categoryId && c.isActive)?.id;
+    if (brandId && !form.getValues("brandId")) form.setValue("brandId", brandId);
+    if (categoryId && !form.getValues("categoryId")) chooseCategory(categoryId);
   };
 
   const unitOptions = options.units.map((u) => ({ value: u.id, label: `${u.code} · ${u.name}` }));

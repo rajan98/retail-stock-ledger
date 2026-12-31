@@ -15,7 +15,7 @@ import type { UnitOption } from "../../types";
 import { unitConversionSchema } from "../../validators";
 import { CheckboxField } from "./checkbox-field";
 import { conversionText, decimalText } from "./format";
-import { OptionSelect } from "./option-select";
+import { OptionSelect } from "@/components/shared/form/option-select";
 
 export type UnitConversionValues = z.input<typeof unitConversionSchema>;
 

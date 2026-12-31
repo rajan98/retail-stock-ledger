@@ -5,7 +5,7 @@ import { recordAudit } from "@/core/audit";
 import { requirePermission } from "@/core/auth/require-permission";
 import type { RequestContext } from "@/core/context";
 import { withTransaction, type Tx } from "@/core/db";
-import { scopeOrg, scopeStore } from "@/core/db/scope";
+import { scopeOrg } from "@/core/db/scope";
 import { onUniqueViolation } from "@/core/db/unique";
 import { AppError } from "@/core/errors";
 import { D } from "@/core/money";
@@ -13,6 +13,7 @@ import { getSetting } from "@/core/settings";
 import { lockOrganization } from "@/core/tenancy/lock";
 import { itemSearchText } from "../naming";
 import { getAliasNoiseWords } from "../queries/aliases";
+import { getStoreItem } from "../queries/prices";
 import { brands, categories, itemGroups, items, itemUnitConversions, storeItems, units } from "../schema";
 import { DEFAULT_GST_RATE } from "../types";
 import type {
@@ -292,22 +293,17 @@ export async function removeUnitConversion(ctx: RequestContext, input: { itemId:
   });
 }
 
-const findStoreItem = async (tx: Tx, ctx: RequestContext, itemId: string) => {
-  const [row] = await tx
-    .select()
-    .from(storeItems)
-    .where(and(scopeStore(storeItems, ctx), eq(storeItems.itemId, itemId)));
-  return row;
-};
-
 /** Saves the current store's pricing and stock settings of an item. A new selling price is recorded in history. */
 export async function upsertStoreItem(ctx: RequestContext, input: StoreItemInput): Promise<void> {
   requirePermission(ctx, "catalog.write");
   const storeId = requireStore(ctx);
   await withTransaction(ctx, async (tx) => {
     const item = await lockItem(tx, ctx.orgId, input.itemId);
-    const before = await findStoreItem(tx, ctx, item.id);
-    const { itemId, sellingPrice, ...fields } = input;
+    const before = await getStoreItem({ ...ctx, db: tx }, item.id);
+    const { itemId, version, sellingPrice, ...fields } = input;
+    if ((before?.version ?? 0) !== version) {
+      throw new AppError("CONFLICT", "This pricing was changed by someone else. Reload the page and try again.");
+    }
     await tx
       .insert(storeItems)
       .values({ ...fields, orgId: ctx.orgId, storeId, itemId, createdBy: ctx.userId, updatedBy: ctx.userId })
@@ -351,15 +347,21 @@ export async function bulkUpdateStorePricing(ctx: RequestContext, input: BulkPri
 
     type Pricing = { sellingPrice: string | null; reorderLevel: string | null };
     const changes: { itemId: string; before: Pricing; after: Pricing }[] = [];
-    for (const { itemId, sellingPrice, reorderLevel } of rows) {
-      await lockItem(tx, ctx.orgId, itemId);
-      const current = await findStoreItem(tx, ctx, itemId);
+    for (const { itemId, version, sellingPrice, reorderLevel } of rows) {
+      const item = await lockItem(tx, ctx.orgId, itemId);
+      const current = await getStoreItem({ ...ctx, db: tx }, itemId);
       const before = {
         sellingPrice: current?.sellingPrice ?? null,
         reorderLevel: current?.reorderLevel ?? null,
       };
       const reorderChanged = !sameDecimal(before.reorderLevel, reorderLevel);
       if (!reorderChanged && sameDecimal(before.sellingPrice, sellingPrice)) continue;
+      if ((current?.version ?? 0) !== version) {
+        throw new AppError(
+          "CONFLICT",
+          `The pricing of ${item.name} was changed by someone else. Discard your changes, reload and try again.`,
+        );
+      }
       await recordPriceChange(tx, ctx, { itemId, priceType: "selling", newValue: sellingPrice, source: "manual" });
       if (reorderChanged) {
         await tx

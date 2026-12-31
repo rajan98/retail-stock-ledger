@@ -1,6 +1,6 @@
 // Brands, categories, item groups and units (spec modules/catalog §2). Records are deactivated, never deleted.
 import "server-only";
-import { and, asc, eq, isNull, or } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import type { z } from "zod";
 import { recordAudit } from "@/core/audit";
 import { requirePermission } from "@/core/auth/require-permission";
@@ -9,12 +9,9 @@ import { withTransaction, type Tx } from "@/core/db";
 import { scopeOrg } from "@/core/db/scope";
 import { onUniqueViolation } from "@/core/db/unique";
 import { AppError } from "@/core/errors";
-import { getSetting } from "@/core/settings";
 import { lockOrganization } from "@/core/tenancy/lock";
 import { MAX_CATEGORY_DEPTH, parentProblem } from "../category-tree";
-import { itemSearchText } from "../naming";
 import { brands, categories, itemGroups, items, units } from "../schema";
-import type { UnitOption } from "../types";
 import type {
   brandSchema,
   brandUpdateSchema,
@@ -25,6 +22,7 @@ import type {
   unitSchema,
   unitUpdateSchema,
 } from "../validators";
+import { refreshSearchText } from "./search-text";
 
 export type BrandInput = z.output<typeof brandSchema>;
 export type BrandUpdateInput = z.output<typeof brandUpdateSchema>;
@@ -99,23 +97,7 @@ export async function createBrand(ctx: RequestContext, input: BrandInput): Promi
   );
 }
 
-/** The brand name is part of the items' fuzzy search text, so a rename rewrites it. */
-async function refreshBrandSearchText(tx: Tx, ctx: RequestContext, brandId: string, brandName: string) {
-  const rows = await tx
-    .select({ id: items.id, name: items.name, shade: items.shade })
-    .from(items)
-    .where(and(scopeOrg(items, ctx), eq(items.brandId, brandId)));
-  if (rows.length === 0) return;
-  const noiseWords = await getSetting({ db: tx, orgId: ctx.orgId, storeId: null }, "catalog.alias_noise_words");
-  for (const item of rows) {
-    await tx
-      .update(items)
-      .set({ searchText: itemSearchText({ name: item.name, shade: item.shade, brandName }, noiseWords) })
-      .where(and(scopeOrg(items, ctx), eq(items.id, item.id)));
-  }
-}
-
-/** Renames, activates or deactivates a brand. */
+/** Renames, activates or deactivates a brand. A rename rewrites the items' search text, which includes it. */
 export async function updateBrand(ctx: RequestContext, input: BrandUpdateInput): Promise<void> {
   requirePermission(ctx, "catalog.write");
   await onUniqueViolation(BRAND_TAKEN, () =>
@@ -128,7 +110,7 @@ export async function updateBrand(ctx: RequestContext, input: BrandUpdateInput):
         .update(brands)
         .set({ ...values, updatedBy: ctx.userId })
         .where(where);
-      if (before.name !== input.name) await refreshBrandSearchText(tx, ctx, input.id, input.name);
+      if (before.name !== input.name) await refreshSearchText(tx, ctx, eq(items.brandId, input.id));
       await auditUpdate(tx, ctx, "brand", input.id, input.name, before, values);
     }),
   );
@@ -263,25 +245,6 @@ export async function updateItemGroup(ctx: RequestContext, input: ItemGroupUpdat
 }
 
 // ── Units ────────────────────────────────────────────────────────────────────
-
-/** System units and the organization's own, including inactive ones (for the units screen). */
-export async function listUnitsForManagement(
-  ctx: Pick<RequestContext, "db" | "orgId">,
-): Promise<(UnitOption & { isActive: boolean })[]> {
-  const rows = await ctx.db
-    .select()
-    .from(units)
-    .where(or(isNull(units.orgId), eq(units.orgId, ctx.orgId)))
-    .orderBy(asc(units.code));
-  return rows.map((u) => ({
-    id: u.id,
-    code: u.code,
-    name: u.name,
-    allowsDecimal: u.allowsDecimal,
-    isSystem: u.orgId === null,
-    isActive: u.isActive,
-  }));
-}
 
 /** An organization unit may not reuse a system code. */
 async function assertNotSystemCode(tx: Tx, code: string) {

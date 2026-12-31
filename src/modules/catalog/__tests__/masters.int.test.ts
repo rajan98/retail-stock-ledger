@@ -25,7 +25,6 @@ import {
   createCategory,
   createItemGroup,
   createUnit,
-  listUnitsForManagement,
   updateBrand,
   updateCategory,
   updateItemGroup,
@@ -223,10 +222,10 @@ describe("units", () => {
     const { id } = await createUnit(a.ctx, unit("TIN"));
     await updateUnit(a.ctx, { id, code: "TIN", name: "Tin", allowsDecimal: false, isActive: false });
     expect((await listUnits(a.ctx)).map((u) => u.code)).not.toContain("TIN");
-    const managed = await listUnitsForManagement(a.ctx);
+    const managed = await listUnits(a.ctx, { includeInactive: true });
     expect(managed.find((u) => u.id === id)).toMatchObject({ isActive: false, isSystem: false });
     expect(managed.find((u) => u.code === "PCS")).toMatchObject({ isSystem: true });
-    expect((await listUnitsForManagement(b.ctx)).map((u) => u.id)).not.toContain(id);
+    expect((await listUnits(b.ctx, { includeInactive: true })).map((u) => u.id)).not.toContain(id);
   });
 });
 

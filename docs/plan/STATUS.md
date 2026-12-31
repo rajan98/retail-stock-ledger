@@ -8,8 +8,8 @@
 | Phase | Status | Branch / lane | Last updated | Notes |
 |---|---|---|---|---|
 | P00 Foundation | done | `phase/P00-foundation` | 2026-12-31 | Database verified. Owner ran `revoke create on schema public from public` |
-| P01 Auth, tenancy, shell | in review | `phase/P01-auth-tenancy` | 2026-12-31 | All tasks built; review findings fixed. 273 unit, component and integration tests and 4 E2E journeys pass; typecheck, lint, build pass |
-| P02 Catalog | not started | | | |
+| P01 Auth, tenancy, shell | done | `phase/P01-auth-tenancy` | 2026-12-31 | Owner continued to P02. Not yet merged to `main` |
+| P02 Catalog | in review | `phase/P02-catalog` | 2026-12-31 | All tasks built; review findings fixed. 365 unit, component and integration tests and 11 E2E journeys pass; typecheck, lint, build pass |
 | P03 Inventory core | not started | | | |
 | P04 Parties and ledger | not started | | | |
 | P05 Purchasing | not started | | | |
@@ -21,14 +21,16 @@
 | P11 Hardening and go-live | not started | | | |
 
 ## Current task
-**P01 review** on branch `phase/P01-auth-tenancy` (`rsl-reviewer`, then PR to `main`). Next: **P02 Catalog**, after the
-review. P02 starts from the [P01 handoff notes](phases/phase-01-auth-tenancy-shell.md#handoff-notes).
+**P02** on branch `phase/P02-catalog` (branched from P01) awaits the owner's review and PR to `main`. Next:
+**P03 Inventory core**, starting from the [P02 handoff notes](phases/phase-02-catalog.md#handoff-notes). Lane B may run
+P09-T01..T03 in parallel.
 
 ## Prerequisites (owner actions)
-Done on 2026-12-31: bootstrap SQL, `.env.local`, `revoke create on schema public from public`. To try P01 locally:
-1. `pnpm db:migrate` (applies migrations `0002`–`0006`).
-2. Set `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env.local`, or type them when asked.
-3. `pnpm rsl:create-super-admin`, then `pnpm dev`, and sign in at `/login`.
+Done on 2026-12-31: bootstrap SQL, `.env.local`, `revoke create on schema public from public`, migrations
+`0000`–`0008` and the system seed. To try the app locally:
+1. Set `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env.local`, or type them when asked.
+2. `pnpm rsl:create-super-admin`, then `pnpm dev`, and sign in at `/login`.
+3. Create an organization and store in the platform console, then open the store's **Items** page.
 
 ## Open questions (ask the user; move to "Decisions" when answered)
 1. Final production domain name. Does not block work: `NEXT_PUBLIC_SITE_URL` is configuration.
@@ -79,3 +81,6 @@ Done on 2026-12-31: bootstrap SQL, `.env.local`, `revoke create on schema public
 - No self-service password reset or invitations until email is added (backlog).
 - Whoever sets an owner's password (the super admin) knows it and could enrol that owner's first PIN. Owners should change
   their password, then set the PIN ([ADR-0013](../adr/0013-admin-provisioned-accounts.md)).
+- Catalog: no low-stock filter or on-hand column until P03; `ItemCombobox` is not on a page until P05/P06; clearing a
+  price adds no history row (audit only); an organization unit's code and decimal rule can still change after items use
+  it (restrict in P03); aliases carry no `entry_visibility`, so internal bills must not create them (P05).

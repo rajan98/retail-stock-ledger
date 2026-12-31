@@ -20,6 +20,7 @@ describe("normalizeAlias", () => {
     ["Stainer .5 Ltr's", "stainer 0.5 l"],
     ["Putty 1.50 Kgs", "putty 1.5 kg"],
     ["Sealer 20 Lts", "sealer 20 l"],
+    ["Elbow 1/2 Inch", "elbow 1/2 inch"],
     ["Fevikwik 200 Grm - 12 Nos", "fevikwik 200 g 12 pcs"],
     ["Wall.Care", "wall care"],
     ["   ", ""],

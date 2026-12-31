@@ -4,7 +4,8 @@ import { D } from "./decimal";
 
 type Options = { scale: number; max?: string; label?: string };
 
-const pattern = (scale: number) => (scale === 0 ? /^\d+$/ : new RegExp(`^\\d+(\\.\\d{0,${scale}})?$`));
+const pattern = (scale: number) =>
+  scale === 0 ? /^\d+$/ : new RegExp(`^(\\d+(\\.\\d{0,${scale}})?|\\.\\d{1,${scale}})$`);
 
 const check =
   ({ scale, max, label = "value" }: Options) =>

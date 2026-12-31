@@ -29,6 +29,10 @@
 | `AppError`, `ErrorCode`, `toActionResult()`, `ActionResult<T>` | `src/core/errors/` | Error model. Rethrow Next `redirect()`/`notFound()` errors before `toActionResult` | everywhere | 00 | done |
 | `logger` | `src/core/logger/logger.ts` | Structured JSON logging; redacts query parameters in errors | everywhere | 00 | done |
 | `D()`, `sum()`, `roundMoney()`, `roundRate()`, `isZero()` | `src/core/money/decimal.ts` | Decimal math (decimal.js, HALF_UP). `D()` rejects fractional JS numbers: pass strings | tax, inventory, totals, reports | 00 | done |
+| `decimalString()`, `optionalDecimalString()`, `MONEY_INPUT`, `RATE_INPUT`, `QTY_INPUT`, `PCT_INPUT`, `FACTOR_INPUT` | `src/core/money/input.ts` | Zod rules for decimal inputs (client-safe) | validators | 02 | done |
+| `onUniqueViolation(message)` | `src/core/db/unique.ts` | Turn a unique-constraint error into `CONFLICT` | tenancy, catalog | 02 | done |
+| `lockOrganization(tx, orgId)` | `src/core/tenancy/lock.ts` | Serialize per-organization checks (limits, SKU numbers) | tenancy, catalog | 02 | done |
+| `runSystemSeed(url)` | `scripts/lib/seed.ts` | Seed system data (units) | `db:seed`, tests, E2E | 02 | done |
 | `formatMoney()`, `formatQty()`, `formatRate()`, `formatPct()`, `amountInWords()` | `src/core/money/format.ts` | en-IN formatting | UI, print | 00 | done |
 | `toBusinessDate(instant, tz)`, `todayInStore(ctx)`, `fiscalYearOf(date)`, `formatDate()`, `formatDateTime()` | `src/core/dates/dates.ts` | Date logic; business dates are `yyyy-MM-dd` strings | numbering, documents, reports | 00 | done |
 | `AuthProvider`, `getAuth()` | `src/core/auth/provider.ts` | Auth adapter | context, auth routes, account services | 01 | done |
@@ -74,17 +78,18 @@
 | `*Action` (`createStoreAction`, `createMemberAction`, `updateSettingsAction`…) and `ledger-actions` (`unlockLedgerAction`, `lockLedgerAction`…) | tenancy `actions.ts`, `ledger-actions.ts` | Org self-service and restricted-view actions | settings pages, top bar | 01 | done |
 | Components `MembersManager`, `OrganizationForm`, `StoreForm`, `StoresTable`, `SettingsForm`, `SettingsScopeSelect`, `StoreProfileForm` | tenancy | Screens shared by org settings and platform console | routes | 01 | done |
 | `setUserStatus`, `setUserPassword`, `setSuperAdmin`, `listPlatformUsers`, `listAuditLogs`, `listAuditActions`, `getOrgStatusCounts`, `listOrgOptions`, `listOwnerPinUserIds` | platform-admin | Platform-wide accounts and audit | platform routes | 01 | done |
-| `buildItemDisplayName(item)` | catalog | Canonical item name from brand, group, shade and pack | catalog, import, print | 02 | planned |
-| `normalizeAlias(text)` | catalog | Normalization for alias matching (lowercase, unify units "ltr/liter/lit → l", strip punctuation) | catalog, purchasing, import | 02 | planned |
-| `searchItems(ctx, q, opts)` | catalog | Fuzzy item search (name/SKU/alias, optional supplier preference) with price | ItemCombobox, POS, purchase | 02 | planned |
-| `resolveItemByAlias(ctx, text, supplierId?)` | catalog | Best match + candidates | purchasing, import | 02 | planned |
-| `recordPriceChange(tx, ctx, change)` | catalog | Append price history and update the current value | catalog, purchasing | 02 | planned |
-| `getStoreItemPricing(ctx, itemIds)` | catalog | Selling price, MRP, GST and tax-inclusive flag | sales | 02 | planned |
+| `buildItemDisplayName(item)`, `itemSearchText(item, noiseWords)` | catalog (`naming.ts`, client-safe) | Canonical item name and normalized search text | catalog, import, print | 02 | done |
+| `normalizeAlias(text, noiseWords)`, `searchTerms(normalized)` | catalog (`naming.ts`) | Normalization for alias matching and search (lowercase, unify units "ltr/liter/lit → l", strip punctuation) | catalog, purchasing, import | 02 | done |
+| `searchItems(ctx, q, opts)`, `findItemIds(ctx, q, limit)` | catalog | Fuzzy item search (name/SKU/alias, optional supplier preference); ids for lists, results with price for pickers | ItemCombobox, item list, POS, purchase | 02 | done |
+| `resolveItemByAlias(ctx, text, {supplierId})`, `addAlias(ctx, input)` | catalog | Best match + candidates; learn a supplier name (accepts a `Tx`) | purchasing, import | 02 | done |
+| `recordPriceChange(tx, ctx, change)` | catalog | **The only** price writer: append history and update the current value | catalog, purchasing | 02 | done |
+| `getStoreItemPricing(ctx, itemId)` | catalog | Selling price, MRP, GST and tax-inclusive flag of one item (add a batch form in P06) | sales | 02 | done |
 | `recordStockMovements(tx, ctx, movements[])` | inventory | **The only writer** of stock movements and balances (locks, WAC, negative policy) | purchasing, sales, inventory | 03 | planned |
 | `reverseStockForDocument(tx, ctx, docType, docId)` | inventory | Mirror movements on cancel | all cancels | 03 | planned |
 | `getStockOnHand(ctx, itemIds)` | inventory | Current qty and avg | POS, purchase, reports | 03 | planned |
 | `searchItemsWithStock(ctx, q, opts)` | inventory | `searchItems` + stock on hand (current store only) | ItemCombobox after P03 | 03 | planned |
-| `lockBaseUnits(tx, ctx, itemIds)` | catalog | Mark items whose base unit can no longer change | inventory ledger | 02 | planned |
+| `updatePreferences(ctx, input)` | catalog (`service/preferences.ts`) | `updateSettings` plus catalog reindex when alias noise words change | preferences page | 02 | done |
+| `lockBaseUnits(tx, ctx, itemIds)` | catalog | Mark items whose base unit can no longer change | inventory ledger | 02 | done |
 | `reconcileBalances(ctx, storeId)` | inventory | Rebuild balances from movements | script, admin | 03 | planned |
 | `postPartyLedger(tx, ctx, entries[])` | parties | **The only writer** of party ledger entries | purchasing, sales, parties | 04 | planned |
 | `reversePartyLedgerForDocument(tx, ctx, docType, docId)` | parties | Mirror entries on cancel | all cancels | 04 | planned |
@@ -117,8 +122,9 @@
 | `ActionConfirmDialog` | `src/components/shared/action-confirm-dialog.tsx` | `ConfirmDialog` that runs a server action: success toast, error inside the dialog. Mount only while open | 01 | done |
 | `EmptyState`, `StatusBadge`, `MoneyText`, `QtyText`, `DateText` | `src/components/shared/{empty-state,status-badge,money-text,qty-text,date-text}.tsx` | Display primitives | 01 | done |
 | `LoginForm`, `ChangePasswordForm` | `src/core/auth/components/` | Account forms | 01 | done |
-| `MoneyInput`, `QtyInput`, `RateInput`, `PercentInput`, `DateInput` | `src/components/shared/form/` | Decimal-safe inputs (string values) | 02 | planned |
-| `ItemCombobox` | `src/components/shared/item-combobox.tsx` | Fuzzy item search with stock and price, keyboard-first; search function passed as a prop | 02 | planned |
+| `MoneyInput`, `QtyInput`, `RateInput`, `PercentInput`, `DateInput` | `src/components/shared/form/decimal-inputs.tsx` | Decimal-safe inputs (string values) | 02 | done |
+| `ItemCombobox` | `src/components/shared/item-combobox.tsx` | Fuzzy item search with price (stock from P03), keyboard-first; search function passed as a prop | 02 | done |
+| `OptionSelect` | `src/components/shared/form/option-select.tsx` | Full-width select over `{ value, label }` with an optional "none" entry | 02 | done |
 | `SupplierCombobox`, `CustomerCombobox` (with quick-add) | `src/components/shared/party-combobox.tsx` | Party pickers | 04 | planned |
 | `DocumentLinesEditor` | `src/components/shared/document/lines-editor.tsx` | **One** line grid for all documents, configured by a column set | 03 | planned |
 | `DocumentTotalsPanel` | `src/components/shared/document/totals-panel.tsx` | Totals + GST breakup + round-off (uses `computeDocumentTotals`) | 03 | planned |

@@ -11,6 +11,10 @@ import {
 } from "@/core/money/input";
 
 const name = z.string().trim().min(1, "Required").max(120);
+// Pattern-checked by the decimal rules; "0", "0.00" and ".0" are zero.
+const isZeroText = (value: string) => /^0*\.?0*$/.test(value);
+/** Version of the saved store pricing the form started from; 0 when the store had none. */
+const pricingVersion = z.number().int().min(0);
 const optionalText = (max: number) =>
   z
     .string()
@@ -65,7 +69,7 @@ const itemShape = {
   categoryId: optionalId,
   itemGroupId: optionalId,
   shade: optionalText(80),
-  packSize: optionalDecimalString(QTY_INPUT),
+  packSize: optionalDecimalString(QTY_INPUT).refine((v) => v === null || !isZeroText(v), "Must be more than 0"),
   packUnitId: optionalId,
   baseUnitId: z.uuid("Choose a unit"),
   hsnCode: z
@@ -90,7 +94,7 @@ export const itemActiveSchema = z.object({ id: z.uuid(), isActive: z.boolean() }
 export const unitConversionSchema = z.object({
   itemId: z.uuid(),
   unitId: z.uuid("Choose a unit"),
-  factorToBase: decimalString(FACTOR_INPUT).refine((v) => !/^0+(\.0*)?$/.test(v), "Must be more than 0"),
+  factorToBase: decimalString(FACTOR_INPUT).refine((v) => !isZeroText(v), "Must be more than 0"),
   isPurchaseDefault: z.boolean(),
   isSaleDefault: z.boolean(),
 });
@@ -109,7 +113,7 @@ const storeItemShape = {
   isListed: z.boolean(),
 };
 
-export const storeItemSchema = z.object({ itemId: z.uuid(), ...storeItemShape });
+export const storeItemSchema = z.object({ itemId: z.uuid(), version: pricingVersion, ...storeItemShape });
 export type StoreItemInput = z.output<typeof storeItemSchema>;
 
 export const bulkPricingSchema = z.object({
@@ -117,6 +121,7 @@ export const bulkPricingSchema = z.object({
     .array(
       z.object({
         itemId: z.uuid(),
+        version: pricingVersion,
         sellingPrice: optionalDecimalString(RATE_INPUT),
         reorderLevel: optionalDecimalString(QTY_INPUT),
       }),

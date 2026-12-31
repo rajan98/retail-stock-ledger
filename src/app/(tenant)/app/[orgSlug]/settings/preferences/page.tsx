@@ -3,6 +3,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import { hasPermission } from "@/core/auth/permissions";
 import { getRequestContext } from "@/core/context";
 import { getSetting } from "@/core/settings";
+// Saving preferences also rebuilds catalog search text, so the action lives in the catalog module.
+import { updatePreferencesAction } from "@/modules/catalog";
 import {
   getSettingsForm,
   listStores,
@@ -10,7 +12,6 @@ import {
   SettingsForm,
   SettingsScopeSelect,
   StoreProfileForm,
-  updateSettingsAction,
 } from "@/modules/tenancy";
 
 export default async function PreferencesPage({
@@ -52,7 +53,7 @@ export default async function PreferencesPage({
         storeId={storeId}
         items={items}
         inherited={storeId ? Object.fromEntries(orgItems.map((item) => [item.key, item.value])) : undefined}
-        onSubmit={updateSettingsAction.bind(null, { orgSlug })}
+        onSubmit={updatePreferencesAction.bind(null, { orgSlug })}
       />
       {storeId && profile ? (
         <StoreProfileForm

@@ -17,6 +17,7 @@ import { listItemAliases } from "../queries/aliases";
 import { findItemIds, searchItems } from "../queries/search";
 import { brands, itemAliases, items, storeItems, units } from "../schema";
 import { addAlias, removeAlias, resolveItemByAlias } from "../service/aliases";
+import { updatePreferences } from "../service/preferences";
 
 const current = vi.hoisted(() => ({ userId: null as string | null }));
 
@@ -356,6 +357,21 @@ describe("tenant isolation", () => {
     // Each organization has its own names.
     expect((await addAlias(storeB, { itemId: id.betaHeatx!, alias: "Alpha Secret Name" })).created).toBe(true);
     expect(await findItemIds(store, "heatx beta", 10)).not.toContain(id.betaHeatx);
+  });
+});
+
+describe("noise words", () => {
+  it("rebuilds search text and aliases when the preference changes", async () => {
+    await addAlias(storeB, { itemId: id.betaHeatx!, alias: "Beta Special Glue" });
+    await updatePreferences(storeB, {
+      storeId: null,
+      values: [{ key: "catalog.alias_noise_words", value: ["beta", "special"] }],
+    });
+
+    expect((await listItemAliases(storeB, id.betaHeatx!)).map((r) => r.alias)).toContain("Beta Special Glue");
+    expect((await resolveItemByAlias(storeB, "special glue")).match?.id).toBe(id.betaHeatx);
+    const [item] = await getDb().select().from(items).where(eq(items.id, id.betaHeatx!));
+    expect(item!.searchText).toBe("fevicol heatx nf 1 l");
   });
 });
 

@@ -17,6 +17,7 @@ export type StorePricingFormProps = {
   itemId: string;
   /** The saved settings of this store, if any. */
   storeItem: {
+    version: number;
     sellingPrice: string | null;
     priceIncludesTax: boolean;
     minSellingPrice: string | null;
@@ -41,6 +42,7 @@ export function StorePricingForm({
     action: save,
     defaultValues: {
       itemId,
+      version: storeItem?.version ?? 0,
       sellingPrice: decimalText(storeItem?.sellingPrice),
       priceIncludesTax: storeItem?.priceIncludesTax ?? defaultPriceIncludesTax,
       minSellingPrice: decimalText(storeItem?.minSellingPrice),

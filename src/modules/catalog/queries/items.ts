@@ -15,8 +15,8 @@ type ItemScope = { db: Db | Tx; orgId: string; storeId: string | null };
 export const ITEM_SORT_IDS = ["name", "sku", "brand", "mrp", "price"] as const;
 type ItemSortId = (typeof ITEM_SORT_IDS)[number];
 
-/** Most matches a text search of the list considers. */
-const SEARCH_LIMIT = 500;
+/** Above any expected catalog size, so list filters see every match of a text search. */
+const SEARCH_LIMIT = 10_000;
 
 export type ItemListParams = {
   search?: string;
@@ -46,6 +46,8 @@ export type ItemListRow = {
   /** This store's values. */
   sellingPrice: string | null;
   reorderLevel: string | null;
+  /** 0 when the store has no pricing for the item yet. */
+  storeVersion: number;
   conversions: { unitCode: string; factorToBase: string }[];
 };
 
@@ -106,6 +108,7 @@ async function selectRows(ctx: ItemScope, where: SQL | undefined, order: SQL[], 
       isActive: items.isActive,
       sellingPrice: storeItems.sellingPrice,
       reorderLevel: storeItems.reorderLevel,
+      storeVersion: storeItems.version,
     })
     .from(items)
     .innerJoin(units, eq(units.id, items.baseUnitId))
@@ -135,6 +138,7 @@ async function selectRows(ctx: ItemScope, where: SQL | undefined, order: SQL[], 
     : [];
   return rows.map<ItemListRow>((row) => ({
     ...row,
+    storeVersion: row.storeVersion ?? 0,
     conversions: conversions
       .filter((c) => c.itemId === row.id)
       .map(({ unitCode, factorToBase }) => ({ unitCode, factorToBase })),

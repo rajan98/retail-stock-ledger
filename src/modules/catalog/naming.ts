@@ -54,10 +54,12 @@ function words(text: string): string[] {
       // ".5" → "0.5", "1.50" → "1.5", "1.0" → "1"
       .replace(/(^|[\s(-])\.(?=\d)/g, "$10.")
       .replace(/\d+\.\d+/g, (number) => number.replace(/\.?0+$/, ""))
-      // Keep dots only inside numbers ("1.5"), drop other punctuation.
+      // Keep dots inside numbers ("1.5") and slashes of fractions ("1/2"), drop other punctuation.
       .replace(/(\d)\.(\d)/g, "$1§$2")
-      .replace(/[^\p{L}\p{N}§]+/gu, " ")
+      .replace(/(\d)\/(?=\d)/g, "$1¶")
+      .replace(/[^\p{L}\p{N}§¶]+/gu, " ")
       .replace(/§/g, ".")
+      .replace(/¶/g, "/")
       // "1lit" → "1 lit", "500ml" → "500 ml"
       .replace(/(\d)(\p{L})/gu, "$1 $2")
       .split(/\s+/)
@@ -88,7 +90,7 @@ export function searchTerms(normalized: string): SearchTerm[] {
   const terms: SearchTerm[] = [];
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]!;
-    const isNumber = /^\d+(\.\d+)?$/.test(token);
+    const isNumber = /^\d+([./]\d+)*$/.test(token);
     const unit = tokens[i + 1];
     if (isNumber && unit && UNITS.has(unit)) {
       terms.push({ text: `${token} ${unit}`, kind: "pack" });

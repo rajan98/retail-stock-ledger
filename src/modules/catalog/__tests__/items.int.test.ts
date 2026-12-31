@@ -110,8 +110,15 @@ async function editInput(itemId: string, changes: Record<string, unknown> = {}, 
   return itemUpdateSchema.parse({ ...item, sku: item.sku, ...changes });
 }
 
-const pricing = (itemId: string, extra: Record<string, unknown> = {}) =>
-  storeItemSchema.parse({ itemId, priceIncludesTax: true, isListed: true, ...extra });
+/** Pricing input based on the saved version, as the form sends it. */
+const pricing = async (itemId: string, extra: Record<string, unknown> = {}) =>
+  storeItemSchema.parse({
+    itemId,
+    version: (await getStoreItem(ownerA, itemId))?.version ?? 0,
+    priceIncludesTax: true,
+    isListed: true,
+    ...extra,
+  });
 
 const change = (ctx: RequestContext, priceChange: PriceChange) =>
   getDb().transaction((tx) => recordPriceChange(tx, ctx, priceChange));
@@ -258,9 +265,9 @@ describe("prices", () => {
   it("records a change once and ignores an unchanged value", async () => {
     const { itemId } = await create("Priced", { mrp: "120" });
     await updateItem(ownerA, await editInput(itemId, { mrp: "120.00" }));
-    await upsertStoreItem(ownerA, pricing(itemId, { sellingPrice: "100", reorderLevel: "5" }));
-    await upsertStoreItem(ownerA, pricing(itemId, { sellingPrice: "100.000", reorderLevel: "6" }));
-    await upsertStoreItem(ownerA, pricing(itemId, { sellingPrice: "105" }));
+    await upsertStoreItem(ownerA, await pricing(itemId, { sellingPrice: "100", reorderLevel: "5" }));
+    await upsertStoreItem(ownerA, await pricing(itemId, { sellingPrice: "100.000", reorderLevel: "6" }));
+    await upsertStoreItem(ownerA, await pricing(itemId, { sellingPrice: "105" }));
     expect(await historyOf(itemId)).toMatchObject([
       { priceType: "mrp", oldValue: null, newValue: "120.000000" },
       { priceType: "selling", oldValue: null, newValue: "100.000000", storeId: a.storeId },
@@ -278,7 +285,7 @@ describe("prices", () => {
     expect((await listPriceHistory(ownerASecondStore, itemId)).map((r) => r.priceType)).toEqual(["mrp"]);
 
     // Clearing a price updates the current value; history has no "no price" row.
-    await upsertStoreItem(ownerA, pricing(itemId));
+    await upsertStoreItem(ownerA, await pricing(itemId));
     expect((await getStoreItemPricing(ownerA, itemId))!.sellingPrice).toBeNull();
     expect(await historyOf(itemId)).toHaveLength(3);
   });
@@ -287,8 +294,8 @@ describe("prices", () => {
     const one = await create("Bulk one");
     const two = await create("Bulk two");
     const rows = [
-      { itemId: one.itemId, sellingPrice: "10", reorderLevel: "3" },
-      { itemId: two.itemId, sellingPrice: null, reorderLevel: null },
+      { itemId: one.itemId, version: 0, sellingPrice: "10", reorderLevel: "3" },
+      { itemId: two.itemId, version: 0, sellingPrice: null, reorderLevel: null },
     ];
     expect(await bulkUpdateStorePricing(ownerA, { rows })).toEqual({ updated: 1 });
     expect(await bulkUpdateStorePricing(ownerA, { rows })).toEqual({ updated: 0 });
@@ -299,6 +306,22 @@ describe("prices", () => {
     expect(await getStoreItem(ownerA, two.itemId)).toBeNull();
     expect(await historyOf(one.itemId)).toHaveLength(1);
     await rejectsWith(bulkUpdateStorePricing(ownerA, { rows: [rows[0]!, rows[0]!] }), "VALIDATION");
+  });
+
+  it("rejects saves based on pricing someone else has changed since", async () => {
+    const { itemId } = await create("Contested");
+    const stale = await pricing(itemId, { sellingPrice: "50" });
+    await upsertStoreItem(ownerA, await pricing(itemId, { sellingPrice: "60" }));
+    await rejectsWith(upsertStoreItem(ownerA, stale), "CONFLICT");
+    const rows = [{ itemId, version: 0, sellingPrice: "50", reorderLevel: "2" }];
+    await rejectsWith(bulkUpdateStorePricing(ownerA, { rows }), "CONFLICT");
+    expect((await getStoreItem(ownerA, itemId))!.sellingPrice).toBe("60.000000");
+  });
+
+  it("rejects a pack size of zero", () => {
+    expect(itemCreateSchema.safeParse({ ...form("Zero"), packSize: "0.000" }).error?.issues[0]?.path).toEqual([
+      "packSize",
+    ]);
   });
 
   it("shows purchase rates only with cost.view and only in the entry view", async () => {
@@ -333,7 +356,7 @@ describe("prices", () => {
 describe("list", () => {
   it("filters, sorts and pages", async () => {
     const primer = await create("Zed primer", { categoryId: primerId, brandId, itemGroupId: groupId });
-    await upsertStoreItem(ownerA, pricing(primer.itemId, { sellingPrice: "99" }));
+    await upsertStoreItem(ownerA, await pricing(primer.itemId, { sellingPrice: "99" }));
     await saveUnitConversion(ownerA, {
       itemId: primer.itemId,
       unitId: box,
@@ -383,7 +406,7 @@ describe("list", () => {
 describe("tenant isolation", () => {
   it("hides another organization's items from every query and write", async () => {
     const { itemId } = await create("Alpha only", { mrp: "10" });
-    await upsertStoreItem(ownerA, pricing(itemId, { sellingPrice: "8" }));
+    await upsertStoreItem(ownerA, await pricing(itemId, { sellingPrice: "8" }));
     const { id: conversionId } = await saveUnitConversion(ownerA, {
       itemId,
       unitId: box,
@@ -401,9 +424,9 @@ describe("tenant isolation", () => {
 
     await rejectsWith(updateItem(ownerB, await editInput(itemId, { name: "Hijacked" })), "NOT_FOUND");
     await rejectsWith(setItemActive(ownerB, { id: itemId, isActive: false }), "NOT_FOUND");
-    await rejectsWith(upsertStoreItem(ownerB, pricing(itemId, { sellingPrice: "1" })), "NOT_FOUND");
+    await rejectsWith(upsertStoreItem(ownerB, await pricing(itemId, { sellingPrice: "1" })), "NOT_FOUND");
     await rejectsWith(
-      bulkUpdateStorePricing(ownerB, { rows: [{ itemId, sellingPrice: "1", reorderLevel: null }] }),
+      bulkUpdateStorePricing(ownerB, { rows: [{ itemId, version: 0, sellingPrice: "1", reorderLevel: null }] }),
       "NOT_FOUND",
     );
     await rejectsWith(
@@ -448,7 +471,7 @@ describe("authorization", () => {
     await rejectsWith(create("Nope", {}, cashier), "FORBIDDEN");
     await rejectsWith(updateItem(cashier, await editInput(itemId)), "FORBIDDEN");
     await rejectsWith(setItemActive(cashier, { id: itemId, isActive: false }), "FORBIDDEN");
-    await rejectsWith(upsertStoreItem(cashier, pricing(itemId, { sellingPrice: "1" })), "FORBIDDEN");
+    await rejectsWith(upsertStoreItem(cashier, await pricing(itemId, { sellingPrice: "1" })), "FORBIDDEN");
 
     current.userId = cashier.userId;
     const tenant = { orgSlug: a.orgSlug, storeCode: "main" };
@@ -459,9 +482,11 @@ describe("authorization", () => {
     expect(await setItemActiveAction(tenant, { id: itemId, isActive: false })).toMatchObject(forbidden);
     expect(await saveUnitConversionAction(tenant, conversion)).toMatchObject(forbidden);
     expect(await removeUnitConversionAction(tenant, { itemId, id: itemId })).toMatchObject(forbidden);
-    expect(await upsertStoreItemAction(tenant, pricing(itemId))).toMatchObject(forbidden);
+    expect(await upsertStoreItemAction(tenant, await pricing(itemId))).toMatchObject(forbidden);
     expect(
-      await bulkUpdateStorePricingAction(tenant, { rows: [{ itemId, sellingPrice: "1", reorderLevel: "" }] }),
+      await bulkUpdateStorePricingAction(tenant, {
+        rows: [{ itemId, version: 0, sellingPrice: "1", reorderLevel: "" }],
+      }),
     ).toMatchObject(forbidden);
   });
 
@@ -471,13 +496,15 @@ describe("authorization", () => {
     const created = await createItemAction(tenant, form("Via action", { mrp: "5", gstRate: "" }));
     expect(created).toMatchObject({ ok: true });
     const itemId = created.ok ? created.data.itemId : "";
-    expect(await upsertStoreItemAction(tenant, pricing(itemId, { sellingPrice: "4" }))).toMatchObject({ ok: true });
+    expect(await upsertStoreItemAction(tenant, await pricing(itemId, { sellingPrice: "4" }))).toMatchObject({
+      ok: true,
+    });
     expect(await createItemAction({ orgSlug: b.orgSlug }, form("x"))).toMatchObject({
       ok: false,
       error: { code: "NOT_FOUND" },
     });
     // The org-level context has no store, so store pricing needs one.
-    expect(await upsertStoreItemAction({ orgSlug: a.orgSlug }, pricing(itemId))).toMatchObject({
+    expect(await upsertStoreItemAction({ orgSlug: a.orgSlug }, await pricing(itemId))).toMatchObject({
       ok: false,
       error: { code: "NOT_FOUND" },
     });

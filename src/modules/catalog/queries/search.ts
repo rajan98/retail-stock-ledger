@@ -188,9 +188,7 @@ export async function describeItems(ctx: RequestContext, hits: ItemHit[]): Promi
   const defaultIncludesTax = await getSetting(ctx, "sales.default_price_includes_tax");
   return hits.flatMap(({ id, alias }) => {
     const row = byId.get(id);
-    return row
-      ? [{ ...row, priceIncludesTax: row.priceIncludesTax ?? defaultIncludesTax, matchedAlias: alias }]
-      : [];
+    return row ? [{ ...row, priceIncludesTax: row.priceIncludesTax ?? defaultIncludesTax, matchedAlias: alias }] : [];
   });
 }
 

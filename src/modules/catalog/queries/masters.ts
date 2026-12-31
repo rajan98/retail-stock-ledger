@@ -7,12 +7,17 @@ import type { BrandOption, CategoryOption, ItemGroupOption, UnitOption } from ".
 
 type OrgScope = { db: Db | Tx; orgId: string };
 
-/** System units plus the organization's own (active only). */
-export async function listUnits(ctx: OrgScope): Promise<UnitOption[]> {
+/** System units plus the organization's own; inactive ones only with `includeInactive`. */
+export async function listUnits(
+  ctx: OrgScope,
+  { includeInactive = false }: { includeInactive?: boolean } = {},
+): Promise<(UnitOption & { isActive: boolean })[]> {
   const rows = await ctx.db
     .select()
     .from(units)
-    .where(and(or(isNull(units.orgId), eq(units.orgId, ctx.orgId)), eq(units.isActive, true)))
+    .where(
+      and(or(isNull(units.orgId), eq(units.orgId, ctx.orgId)), includeInactive ? undefined : eq(units.isActive, true)),
+    )
     .orderBy(asc(units.code));
   return rows.map((u) => ({
     id: u.id,
@@ -20,6 +25,7 @@ export async function listUnits(ctx: OrgScope): Promise<UnitOption[]> {
     name: u.name,
     allowsDecimal: u.allowsDecimal,
     isSystem: u.orgId === null,
+    isActive: u.isActive,
   }));
 }
 

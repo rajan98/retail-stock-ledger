@@ -18,6 +18,7 @@ export { findItemIds, searchItems } from "./queries/search";
 export * from "./alias-actions";
 export * from "./item-actions";
 export * from "./masters-actions";
+export * from "./preferences-actions";
 
 export { ItemAliasesPanel } from "./components/aliases/item-aliases-panel";
 export { BulkPricingScreen, ItemScreen, ItemsScreen, NewItemScreen } from "./components/items/screens";
