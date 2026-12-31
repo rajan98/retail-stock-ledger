@@ -31,7 +31,7 @@ Then **P01-T02** (contract step for P01).
 ## Prerequisites (owner actions)
 | Needed for | Action |
 |---|---|
-| P00-T03 (database tests) | Create a **separate Supabase project** for dev/test. In its SQL editor run [`00_rsl_bootstrap.sql`](../../db/bootstrap/00_rsl_bootstrap.sql) (replace the two passwords) and [`dev_isolation_fixture.sql`](../../db/bootstrap/dev_isolation_fixture.sql). Copy [`.env.example`](../../.env.example) to `.env.local` with `APP_ENV=local`, `DB_CONNECTION_MODE=direct`, session-pooler URLs (port 5432) and `RSL_ALLOW_SHARED_TEST_DB=true`. Never paste passwords in chat |
+| P00-T03 (database tests) | Create a **separate Supabase project** for dev/test. In its SQL editor run [`00_rsl_bootstrap.sql`](../../db/bootstrap/00_rsl_bootstrap.sql) (replace the two passwords) and [`dev_isolation_fixture.sql`](../../db/bootstrap/dev_isolation_fixture.sql). Copy [`.env.example`](../../.env.example) to `.env.local` with `APP_ENV=local`, `DB_CONNECTION_MODE=direct`, session-pooler URLs (port 5432), `RSL_ALLOW_SHARED_TEST_DB=true`, `APP_URL=http://localhost:3000`, `STORAGE_PROVIDER=none`, and random `AUTH_SECRET` (32+ characters) and `CRON_SECRET` (16+). Never paste passwords in chat |
 | Local `cf:build` / `cf:preview` | Node ≥ 22.19 (installed: 22.14); CI or WSL recommended on Windows |
 | P00-T04 (deploy) | Cloudflare account on the Workers **Paid** plan and `wrangler login` |
 
