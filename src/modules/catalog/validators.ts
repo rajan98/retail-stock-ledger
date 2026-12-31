@@ -9,23 +9,11 @@ import {
   decimalString,
   optionalDecimalString,
 } from "@/core/money/input";
+import { isZeroText, optionalId, optionalText, requiredText } from "@/core/validation/fields";
 
-const name = z.string().trim().min(1, "Required").max(120);
-// Pattern-checked by the decimal rules; "0", "0.00" and ".0" are zero.
-const isZeroText = (value: string) => /^0*\.?0*$/.test(value);
+const name = requiredText(120);
 /** Version of the saved store pricing the form started from; 0 when the store had none. */
 const pricingVersion = z.number().int().min(0);
-const optionalText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .nullish()
-    .transform((v) => v || null);
-const optionalId = z
-  .union([z.uuid(), z.literal("")])
-  .nullish()
-  .transform((v) => v || null);
 
 // ── Masters ──────────────────────────────────────────────────────────────────
 

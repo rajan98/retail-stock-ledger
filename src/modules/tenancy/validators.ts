@@ -14,48 +14,19 @@ import {
   type GstRegistrationType,
   type OrgRole,
 } from "@/core/tenancy/types";
+import {
+  optionalEmail,
+  optionalGstin,
+  optionalMatching,
+  optionalPhone,
+  optionalText,
+  requiredText,
+} from "@/core/validation/fields";
 import { GST_STATES, RESERVED_ORG_SLUGS, RESERVED_STORE_CODES } from "./types";
 
-export const GSTIN_PATTERN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 export const DOC_PREFIX_PATTERN = /^[A-Z0-9]{1,6}$/;
-const PHONE_PATTERN = /^\+?[0-9][0-9 -]{5,18}[0-9]$/;
 const PINCODE_PATTERN = /^[1-9][0-9]{5}$/;
 const UPI_PATTERN = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,63}$/;
-
-const requiredText = (max: number, message = "Required") => z.string().trim().min(1, message).max(max);
-
-const optionalText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .nullish()
-    .transform((v) => v || null);
-
-const optionalMatching = (
-  test: (value: string) => boolean,
-  message: string,
-  normalize: (value: string) => string = (v) => v,
-) =>
-  z
-    .string()
-    .trim()
-    .max(254)
-    .nullish()
-    .transform((v) => (v ? normalize(v) : null))
-    .refine((v) => v === null || test(v), message);
-
-const optionalGstin = optionalMatching(
-  (v) => GSTIN_PATTERN.test(v) && v.slice(0, 2) in GST_STATES,
-  "Enter a valid 15-character GSTIN",
-  (v) => v.toUpperCase(),
-);
-const optionalPhone = optionalMatching((v) => PHONE_PATTERN.test(v), "Enter a valid phone number");
-const optionalEmail = optionalMatching(
-  (v) => z.email().safeParse(v).success,
-  "Enter a valid email",
-  (v) => v.toLowerCase(),
-);
 
 function isTimeZone(value: string): boolean {
   try {

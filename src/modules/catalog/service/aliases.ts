@@ -3,6 +3,8 @@ import { and, eq, isNull } from "drizzle-orm";
 import { recordAudit, type AuditActor } from "@/core/audit/record";
 import type { RequestContext } from "@/core/context";
 import { withTransaction, type Db, type Tx } from "@/core/db";
+// Suppliers belong to the later parties module: read their table from the schema barrel.
+import { suppliers } from "@/core/db/schema";
 import { scopeOrg } from "@/core/db/scope";
 import { AppError } from "@/core/errors";
 import { normalizeAlias } from "../naming";
@@ -44,6 +46,13 @@ export async function addAlias(ctx: AliasContext, input: AliasInput): Promise<{ 
       .from(items)
       .where(and(scopeOrg(items, ctx), eq(items.id, input.itemId)));
     if (!item) throw new AppError("NOT_FOUND", "Item not found.");
+    if (supplierId) {
+      const [supplier] = await tx
+        .select({ id: suppliers.id })
+        .from(suppliers)
+        .where(and(scopeOrg(suppliers, ctx), eq(suppliers.id, supplierId)));
+      if (!supplier) throw new AppError("NOT_FOUND", "Supplier not found.");
+    }
 
     const aliasNormalized = normalizeAlias(alias, await getAliasNoiseWords({ db: tx, orgId: ctx.orgId }));
     if (!aliasNormalized) {

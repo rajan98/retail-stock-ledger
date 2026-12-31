@@ -1,17 +1,9 @@
 // Client-safe input rules of inventory documents, shared by forms and server actions.
 import { z } from "zod";
 import { QTY_INPUT, RATE_INPUT, decimalString, optionalDecimalString } from "@/core/money/input";
+import { businessDate as bizDate, isZeroText, optionalText } from "@/core/validation/fields";
 import { ADJUSTMENT_REASONS, COUNT_SCOPES, LINE_DIRECTIONS } from "./types";
 
-const isZeroText = (value: string) => /^0*\.?0*$/.test(value);
-const bizDate = z.iso.date("Enter a date");
-const optionalText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .nullish()
-    .transform((v) => v || null);
 const docRef = { id: z.uuid(), version: z.number().int().positive() };
 
 // ── Adjustments and opening stock ────────────────────────────────────────────

@@ -9,3 +9,4 @@ export * from "../numbering/schema";
 export * from "../period-lock/schema";
 export * from "../../modules/catalog/schema";
 export * from "../../modules/inventory/schema";
+export * from "../../modules/parties/schema";
