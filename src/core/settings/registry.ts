@@ -1,5 +1,6 @@
 // Organization and store preferences (spec 05 §5). Client-safe.
 import { z } from "zod";
+import { invoiceNumberFormatError } from "@/core/numbering/invoice-format";
 import { STORE_PROFILES, storeProfileOverridesSchema } from "./store-profile";
 
 type Definition<S extends z.ZodType = z.ZodType> = {
@@ -37,7 +38,14 @@ export const SETTINGS = {
   "sales.thermal_width_mm": define("store", z.union([z.literal(58), z.literal(80)]), 80, "Thermal paper width (mm)"),
   "sales.invoice_number_format": define(
     "store",
-    z.string().min(1).max(40),
+    z
+      .string()
+      .min(1)
+      .max(40)
+      .superRefine((format, ctx) => {
+        const error = invoiceNumberFormatError(format);
+        if (error) ctx.addIssue({ code: "custom", message: error });
+      }),
     "{prefix}{fy2}-{seq5}",
     "Invoice number format",
   ),

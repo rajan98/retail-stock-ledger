@@ -1,5 +1,15 @@
 // The only list of navigation entries (spec 06 §2). Each phase adds its own routes here. Client-safe.
-import { Building2Icon, LayoutDashboardIcon, PackageIcon, SettingsIcon, TagsIcon, type LucideIcon } from "lucide-react";
+import {
+  Building2Icon,
+  ClipboardCheckIcon,
+  ClipboardPenIcon,
+  LayoutDashboardIcon,
+  PackageIcon,
+  SettingsIcon,
+  TagsIcon,
+  WarehouseIcon,
+  type LucideIcon,
+} from "lucide-react";
 import type { Permission } from "@/core/auth/permissions";
 import type { BoolEntitlementKey, Entitlements } from "@/core/entitlements/registry";
 import type { OrgRole } from "@/core/tenancy/types";
@@ -50,7 +60,32 @@ export const NAV_ITEMS: readonly NavItem[] = [
     href: ({ orgSlug, storeCode }) => (storeCode ? `${storePath(orgSlug, storeCode)}/items` : null),
     permission: "catalog.read",
     section: "Stock",
+  },
+  {
+    key: "stock",
+    label: "Stock",
+    icon: WarehouseIcon,
+    href: ({ orgSlug, storeCode }) => (storeCode ? `${storePath(orgSlug, storeCode)}/stock` : null),
+    permission: "stock.read",
+    section: "Stock",
+    exact: true,
     bottomBar: true,
+  },
+  {
+    key: "adjustments",
+    label: "Adjustments",
+    icon: ClipboardPenIcon,
+    href: ({ orgSlug, storeCode }) => (storeCode ? `${storePath(orgSlug, storeCode)}/stock/adjustments` : null),
+    permission: "stock.adjust",
+    section: "Stock",
+  },
+  {
+    key: "counts",
+    label: "Stock counts",
+    icon: ClipboardCheckIcon,
+    href: ({ orgSlug, storeCode }) => (storeCode ? `${storePath(orgSlug, storeCode)}/stock/counts` : null),
+    permission: "stock.count",
+    section: "Stock",
   },
   {
     key: "catalog",

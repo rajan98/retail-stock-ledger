@@ -10,11 +10,11 @@ const keys = (items: { key: string }[]) => items.map((item) => item.key);
 
 describe("visibleNavItems", () => {
   it.each([
-    ["owner", ["dashboard", "overview", "items", "catalog", "settings"]],
-    ["admin", ["dashboard", "overview", "items", "catalog", "settings"]],
-    ["manager", ["dashboard", "items", "catalog"]],
-    ["cashier", ["dashboard", "items"]],
-    ["viewer", ["dashboard", "items"]],
+    ["owner", ["dashboard", "overview", "items", "stock", "adjustments", "counts", "catalog", "settings"]],
+    ["admin", ["dashboard", "overview", "items", "stock", "adjustments", "counts", "catalog", "settings"]],
+    ["manager", ["dashboard", "items", "stock", "adjustments", "counts", "catalog"]],
+    ["cashier", ["dashboard", "items", "stock", "counts"]],
+    ["viewer", ["dashboard", "items", "stock"]],
   ] as const)("shows a %s only their entries", (role, expected) => {
     expect(keys(visibleNavItems(NAV_ITEMS, access(role), target))).toEqual(expected);
   });
