@@ -7,6 +7,9 @@ import {
   PackageIcon,
   SettingsIcon,
   TagsIcon,
+  TruckIcon,
+  UsersIcon,
+  WalletIcon,
   WarehouseIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -54,6 +57,22 @@ export const NAV_ITEMS: readonly NavItem[] = [
     bottomBar: true,
   },
   {
+    key: "customers",
+    label: "Customers",
+    icon: UsersIcon,
+    href: ({ orgSlug, storeCode }) => (storeCode ? `${storePath(orgSlug, storeCode)}/customers` : null),
+    permission: "party.read",
+    section: "Sell",
+  },
+  {
+    key: "suppliers",
+    label: "Suppliers",
+    icon: TruckIcon,
+    href: ({ orgSlug, storeCode }) => (storeCode ? `${storePath(orgSlug, storeCode)}/suppliers` : null),
+    permission: "party.read",
+    section: "Buy",
+  },
+  {
     key: "items",
     label: "Items",
     icon: PackageIcon,
@@ -94,6 +113,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     href: ({ orgSlug, storeCode }) => (storeCode ? `${storePath(orgSlug, storeCode)}/catalog` : null),
     permission: "catalog.write",
     section: "Stock",
+  },
+  {
+    key: "opening-balances",
+    label: "Opening balances",
+    icon: WalletIcon,
+    href: ({ orgSlug, storeCode }) => (storeCode ? `${storePath(orgSlug, storeCode)}/parties/opening-balances` : null),
+    permission: "org.settings.manage",
+    section: "Money",
   },
   {
     key: "settings",

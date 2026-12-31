@@ -95,7 +95,14 @@ export const walkInUpdateSchema = z.object({ name: requiredText(160), version })
 export const quickCustomerSchema = z.object({ name: requiredText(160), phone: optionalPhone });
 export type QuickCustomerInput = z.output<typeof quickCustomerSchema>;
 
+export const quickSupplierSchema = quickCustomerSchema;
+export type QuickSupplierInput = QuickCustomerInput;
+
 export const partySearchSchema = z.object({ query: z.string().trim().max(100) });
+
+/** Activate or deactivate a supplier or customer. */
+export const partyActiveSchema = z.object({ id: z.uuid(), isActive: z.boolean() });
+export type PartyActiveInput = z.output<typeof partyActiveSchema>;
 
 // ── Opening balances ─────────────────────────────────────────────────────────
 
