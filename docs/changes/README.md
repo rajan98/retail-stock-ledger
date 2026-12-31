@@ -1,0 +1,20 @@
+# Change records
+
+Every change (feature, fix, refactor, docs, schema, config) gets **one change record** in this folder. It is the detailed
+history behind each `CHANGELOG.md` line: what changed, why, how, and where. A later model can understand a past change
+just by reading its record.
+
+## Rules
+- File name: `YYYY-MM-DD-NNN-short-slug.md`. `NNN` is a 3-digit counter for that day, e.g. `2027-01-05-002-purchase-bill-posting.md`.
+- One record per session, PR or logical change. Large phases produce several records (usually one per task).
+- Copy [_template.md](_template.md). Fill **every** section (write "None" if empty).
+- List **exact paths** of the files touched and the spec sections updated. This is the index future models use.
+- Add the matching one-liner under `## [Unreleased]` in [CHANGELOG.md](../../CHANGELOG.md), linking to the record.
+- Never edit an old record to change history. If something was wrong, write a new record that references it.
+
+## Index (newest first)
+| Date | Record | Summary |
+|---|---|---|
+| 2026-12-31 | [003-pre-implementation-decisions](2026-12-31-003-pre-implementation-decisions.md) | Owner answers, plan fixes, subagent rules |
+| 2026-12-31 | [002-restricted-views](2026-12-31-002-restricted-views.md) | Owner access and store profiles |
+| 2026-12-31 | [001-initial-planning](2026-12-31-001-initial-planning.md) | Specification, architecture, DB design, phase plan, agent rules, skills and agents |

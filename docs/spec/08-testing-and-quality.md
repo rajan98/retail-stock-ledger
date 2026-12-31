@@ -1,0 +1,58 @@
+# 08: Testing and quality
+
+## 1. Test pyramid
+
+| Level | Tool | Scope | Location | DB |
+|---|---|---|---|---|
+| Unit | Vitest | Pure functions: money, tax, WAC math, numbering format, alias normalization, permission maps, validators | `src/**/__tests__/*.test.ts` | none |
+| Integration | Vitest | Services against a **real Postgres** (posting, cancel/reversal, settlements, concurrency, tenant isolation, migrations apply cleanly) | `src/modules/*/__tests__/*.int.test.ts` | Dev: separate Supabase test project (session pooler, `DATABASE_URL_TEST`). CI: `postgres:17` service container |
+| Component | Vitest + Testing Library | Complex client components (`DocumentLinesEditor`, `PaymentSplitInput`, `AllocationGrid`) | `src/components/**/__tests__` | none |
+| E2E | Playwright | Critical user journeys in a browser | `tests/e2e/*.spec.ts` | Seeded local DB |
+
+## 2. What must be tested (minimum)
+
+- **Tax engine:** exclusive and inclusive pricing, intra vs inter, line and bill discounts, rounding edge cases (x.xx5),
+  composition stores (no tax), zero-rated items, the example rates from the legacy analysis (6-decimal rates).
+- **WAC:** sequences of in/out with a known expected avg. Negative stock then inward. Sale return at snapshot cost. Reversal.
+- **Posting invariants** (from [02-domain-model.md](02-domain-model.md) §9) after every integration scenario, using the shared helper `assertLedgerInvariants(storeId)`.
+- **Concurrency:** two parallel sales of the last unit with `block` policy → exactly one succeeds. Parallel numbering → no duplicates.
+- **Tenant isolation:** for every module query and action, a user of org A gets `NOT_FOUND`/`FORBIDDEN` for org B IDs.
+- **Permissions:** each role × each action matches the matrix in [05-auth-tenancy-rbac.md](05-auth-tenancy-rbac.md) §3 (table-driven test).
+- **Entitlements:** limits (`stores.max`, `users.max`, storage) and feature toggles.
+- **Period lock:** posting or cancelling on a closed day is rejected. It works after reopen.
+- **Migrations:** a fresh DB with `pnpm db:migrate` → schema matches the Drizzle schema (`drizzle-kit check`), and no object outside `rsl` is created.
+
+## 3. E2E journeys (Playwright)
+
+1. Super admin creates an org with 2 stores allowed and its owner account → owner logs in.
+2. Owner creates 2 stores and a cashier limited to store 1; the cashier cannot see store 2 or its stock.
+3. Manager creates items → posts a purchase bill → stock and supplier balance update.
+4. Cashier makes a walk-in sale (cash + UPI) → prints thermal → stock decreases.
+5. Credit sale to a contractor → receipt later → customer balance is 0.
+6. Supplier payment allocating to 2 bills + CD credit note → bills are marked paid.
+7. Day closing with variance → next-day sale works → back-dated post to the closed day is blocked.
+8. Daily summary entry for a past date.
+9. Import items from the CSV template.
+
+## 4. Quality gates (CI on every push and PR)
+
+`pnpm lint` → `pnpm typecheck` → `pnpm test` (unit + integration with a Postgres service container) → `pnpm build`
+→ `pnpm test:e2e` (on PRs to `main`). Failing any gate blocks merging.
+
+Lint rules (ESLint flat config) include:
+- `no-restricted-imports`: block `@supabase/*` and `better-auth` outside `src/core/auth/better-auth`; block deep imports into
+  other modules (only `@/modules/<m>` or `@/modules/<m>/index`); block `next/*` inside `service.ts`/`queries.ts`.
+- Ban `Number(` / `parseFloat(` on money fields via a custom rule or a code-review checklist item (review agent).
+- `@typescript-eslint/no-explicit-any`: error.
+
+## 5. Test data
+- Factories in `tests/factories/` (one per entity) built on the services, not on raw inserts, so invariants hold.
+- Integration tests truncate `rsl` tables between files (`TRUNCATE … RESTART IDENTITY CASCADE` limited to schema `rsl`).
+- `truncateRsl()` runs only against `*_TEST` URLs when `APP_ENV=local` or in CI, and refuses a URL equal to `DATABASE_URL`
+  unless `RSL_ALLOW_SHARED_TEST_DB=true` (one dev/test project). **Never** point tests at staging or production.
+- One test run at a time per database: integration files run serially, and parallel subagents do not run them.
+- Never use real client data in tests or seeds.
+
+## 6. Performance checks (Phase 11)
+- Seed a load dataset: 20k items, 2 stores, 1 year of daily sales (~150k sale lines). Measure the budgets in
+  [00-product-overview.md](00-product-overview.md) §4 and record the results in a change record.

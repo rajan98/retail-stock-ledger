@@ -1,0 +1,33 @@
+# Environment files: never commit real values (use .env.example)
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+
+# Client data (Excel ledgers, exports): keep it local only
+/data/
+*.xlsx
+*.xls
+!docs/**/*.xlsx
+!src/**/templates/*.xlsx
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Node / Next.js / build output (expanded in Phase 00)
+node_modules/
+.next/
+.open-next/
+.wrangler/
+out/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+next-env.d.ts

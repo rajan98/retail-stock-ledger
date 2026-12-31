@@ -1,0 +1,64 @@
+# Module: Parties and party ledger
+
+**Folder:** `src/modules/parties` · **Phase:** 04 · **Level:** parties are org-level, ledger entries are store-level
+
+## 1. Purpose
+Suppliers and customers (including the walk-in "flying" customer), the **party ledger** (only writer), the
+**settlement engine** (allocation of payments and credits to bills and sales), opening balances, statements and aging.
+
+## 2. Business rules
+1. **Suppliers:** name unique per org. GSTIN is validated (15 chars, state code = first 2 digits → auto-fills
+   `state_code`). `payment_terms_days` sets the bill due date. `lead_time_days` feeds reorder suggestions.
+2. **Customers:**
+   - Each org has exactly **one walk-in customer** (`is_walk_in=true`, name "Walk-in Customer"). It is created
+     automatically on first use by `getWalkInCustomer(ctx)` (insert-if-missing, guarded by a unique partial index on
+     `(org_id) where is_walk_in`). It cannot be edited (except its display name), deactivated, or given credit.
+   - Named customers: name required. Phone is optional but unique per org when given. Types: `retail | contractor | painter | business`.
+   - Credit (khata) requires entitlement `sales.customer_credit` + `credit_enabled=true` on the customer. `credit_limit`
+     null = unlimited.
+   - Quick-add from POS: name + phone only.
+3. **Party ledger** (`postPartyLedger`): sign convention per [02-domain-model.md](../02-domain-model.md) §5. Every entry has
+   `store_id`. Balances can be viewed per store or org-wide. Walk-in customer entries are rejected by the function.
+4. **Opening balances** (`rsl_party_opening_balances`, doc type `opening_balance`): one per party per store, dated at
+   go-live. Supplier → credit (we owe) or debit (advance). Customer → debit (they owe) or credit (advance). A payable or
+   receivable opening balance is an **open settlement target** (`target_doc_type='opening_balance'`), so later payments
+   can be allocated against it.
+5. **Settlements** (`allocateSettlement`):
+   - Input: a source document (amount available = source amount − already allocated) and targets with amounts, or
+     `'fifo'` (oldest due date first, then doc date).
+   - Validations: same party, same store, amount ≤ target balance due, amount ≤ source unallocated, target posted.
+   - Updates the target's `paid_total`, `balance_due` and `payment_status` in the same transaction.
+   - `voidSettlementsForSource` reverses this on cancel. A target cannot be cancelled while active settlements exist
+     (the user must void or re-allocate first, or the cancel flow does it automatically with confirmation).
+6. **Statement:** chronological ledger entries with a running balance, date filter, opening balance at the start date,
+   and printable output. **Aging:** buckets of unpaid targets by due date (or doc date).
+
+## 3. Tables
+`rsl_suppliers`, `rsl_customers`, `rsl_party_opening_balances`, `rsl_party_ledger_entries`, `rsl_settlements`.
+
+## 4. Screens and routes
+| Route | Screen |
+|---|---|
+| `suppliers`, `suppliers/new`, `suppliers/[id]` | Supplier list (balance and overdue columns) and party page (tabs: Statement · Bills · Payments · Credit notes · Returns · Deposits · Details) |
+| `customers`, `customers/new`, `customers/[id]` | Customer list (receivable, credit limit) and party page (Statement · Sales · Receipts · Returns · Details) |
+| `parties/opening-balances` | Opening balances grid (suppliers and customers) |
+
+Bills/payments tabs are filled in by Phases 05/06. Phase 04 delivers the page shell, statement and details.
+
+## 5. Public API
+`createSupplier`, `updateSupplier`, `createCustomer`, `updateCustomer`, `quickAddCustomer`, `getWalkInCustomer`,
+`postPartyLedger`, `reversePartyLedgerForDocument`, `allocateSettlement`, `voidSettlementsForSource`,
+`getPartyBalance`, `getPartyStatement`, `getAging`, `postOpeningBalance`, `cancelOpeningBalance`.
+
+## 6. Permissions
+`party.read`, `supplier.write`, `customer.write`. Opening balances: `org.settings.manage`.
+
+## 7. Code map
+| Concern | File |
+|---|---|
+| Tables | `src/modules/parties/schema.ts` |
+| Ledger writer | `src/modules/parties/ledger.ts` |
+| Settlement engine | `src/modules/parties/settlements.ts` |
+| Statements and aging | `src/modules/parties/queries.ts` |
+| UI | `src/modules/parties/components/*`, shared `SupplierCombobox`, `CustomerCombobox`, `AllocationGrid`, `PaymentSplitInput` |
+| Routes | `src/app/(tenant)/app/[orgSlug]/[storeCode]/suppliers/**`, `…/customers/**`, `…/parties/**` |

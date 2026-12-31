@@ -1,0 +1,56 @@
+# STATUS: implementation tracker
+
+> **Update this file at the end of every session** (see [AGENTS.md](../../AGENTS.md) §4).
+> Status values: `not started` · `in progress` · `blocked` · `in review` · `done`.
+
+## Phases
+
+| Phase | Status | Branch / lane | Last updated | Notes |
+|---|---|---|---|---|
+| P00 Foundation | not started | | | |
+| P01 Auth, tenancy, shell | not started | | | |
+| P02 Catalog | not started | | | |
+| P03 Inventory core | not started | | | |
+| P04 Parties and ledger | not started | | | |
+| P05 Purchasing | not started | | | |
+| P06 Sales and invoicing | not started | | | |
+| P07 Cash and expenses | not started | | | |
+| P08 Analytics and reports | not started | | | |
+| P09 Media and storage | not started | | | |
+| P10 Data import | not started | | | |
+| P11 Hardening and go-live | not started | | | |
+
+## Current task
+_None. Next: **P00-T01**._
+
+## Prerequisites (owner actions)
+| Needed for | Action |
+|---|---|
+| P00-T03 (database tests) | Create a **separate Supabase project** for dev/test and run the [bootstrap SQL](../spec/04-database.md#11-bootstrap-sql-one-time-run-by-the-db-owner). Put the URLs in the git-ignored `.env.local` (`DATABASE_URL`, `DATABASE_MIGRATOR_URL`, `DATABASE_URL_TEST`, `DATABASE_MIGRATOR_URL_TEST`). Never paste them in chat |
+| P00-T04 (deploy) | Cloudflare account on the Workers **Paid** plan and `wrangler login` |
+
+## Open questions (ask the user; move to "Decisions" when answered)
+1. Final production domain name. Does not block work: `APP_URL` is configuration.
+2. Invoice title for **unregistered** (no GST) stores. The spec says "Bill of Supply". Confirm with the client's accountant before P06.
+
+## Decisions log (short; details in ADRs or change records)
+| Date | Decision | Where |
+|---|---|---|
+| 2026-12-31 | No emails in v1 (Google is the likely provider later). Admins create accounts and set passwords. Platform admin and org owner/admin can add users | [ADR-0013](../adr/0013-admin-provisioned-accounts.md) |
+| 2026-12-31 | GST is per store; small stores may be unregistered | [02-domain-model.md §6](../spec/02-domain-model.md#6-tax-gst-rules-implemented-once-in-srccoretax) |
+| 2026-12-31 | Cashiers see stock only for their assigned stores | [Spec 05 §3](../spec/05-auth-tenancy-rbac.md#3-roles-and-permissions) |
+| 2026-12-31 | English UI only. No Hindi/i18n | [06-ui-ux.md §7](../spec/06-ui-ux.md#7-formatting-and-locale) |
+| 2026-12-31 | Dev/test database is a separate Supabase project (no local Docker) | [10-deployment §1](../spec/10-deployment-and-environments.md#1-environments) |
+| 2026-12-31 | Use parallel subagents inside a phase, with serial contract and integration steps | [ADR-0014](../adr/0014-subagents-within-phases.md) |
+| 2026-12-31 | One real ledger; optional owner PIN for Internal and Consolidated. Store-specific UI presets. Planned P01-T06 onward. | [Spec 11](../spec/11-restricted-access-and-store-profiles.md) |
+| 2026-12-31 | Sales: both bill-wise invoices and daily summary | [modules/sales-and-invoicing.md](../spec/modules/sales-and-invoicing.md) |
+| 2026-12-31 | Customer credit (khata) enabled. Walk-in ("flying") customer by default | [modules/parties-and-ledger.md](../spec/modules/parties-and-ledger.md) |
+| 2026-12-31 | GST tax invoices (A4 + thermal) with WhatsApp share link | [modules/sales-and-invoicing.md](../spec/modules/sales-and-invoicing.md) |
+| 2026-12-31 | Host on Cloudflare (Workers via OpenNext) first. Vercel-compatible. Docker/GCP skill ready but no Dockerfile yet | [ADR-0007](../adr/0007-hosting-cloudflare-opennext.md) |
+| 2026-12-31 | DB schema `rsl` + `rsl_` underscore prefix | [ADR-0003](../adr/0003-schema-rsl-and-prefix.md) |
+| 2026-12-31 | Barcode scanning out of scope for v1. Multiple users per store | [00-product-overview.md](../spec/00-product-overview.md) |
+
+## Known gaps / tech debt
+- No self-service password reset or invitations until email is added (backlog).
+- An admin who sets an owner's password knows it and could enrol that owner's first PIN. Owners should change their password, then set the PIN ([ADR-0013](../adr/0013-admin-provisioned-accounts.md)).
+- OpenNext does not fully support Windows. If `pnpm cf:build` fails locally, run it in WSL or CI.
