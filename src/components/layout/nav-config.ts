@@ -1,5 +1,5 @@
 // The only list of navigation entries (spec 06 §2). Each phase adds its own routes here. Client-safe.
-import { Building2Icon, LayoutDashboardIcon, SettingsIcon, type LucideIcon } from "lucide-react";
+import { Building2Icon, LayoutDashboardIcon, PackageIcon, SettingsIcon, TagsIcon, type LucideIcon } from "lucide-react";
 import type { Permission } from "@/core/auth/permissions";
 import type { BoolEntitlementKey, Entitlements } from "@/core/entitlements/registry";
 import type { OrgRole } from "@/core/tenancy/types";
@@ -42,6 +42,23 @@ export const NAV_ITEMS: readonly NavItem[] = [
     href: ({ orgSlug }) => `/app/${orgSlug}/overview`,
     roles: ["owner", "admin"],
     bottomBar: true,
+  },
+  {
+    key: "items",
+    label: "Items",
+    icon: PackageIcon,
+    href: ({ orgSlug, storeCode }) => (storeCode ? `${storePath(orgSlug, storeCode)}/items` : null),
+    permission: "catalog.read",
+    section: "Stock",
+    bottomBar: true,
+  },
+  {
+    key: "catalog",
+    label: "Catalog setup",
+    icon: TagsIcon,
+    href: ({ orgSlug, storeCode }) => (storeCode ? `${storePath(orgSlug, storeCode)}/catalog` : null),
+    permission: "catalog.write",
+    section: "Stock",
   },
   {
     key: "settings",

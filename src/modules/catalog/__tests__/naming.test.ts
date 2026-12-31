@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildItemDisplayName, itemSearchText, normalizeAlias } from "../naming";
+import { buildItemDisplayName, itemSearchText, normalizeAlias, searchTerms } from "../naming";
 
 describe("normalizeAlias", () => {
   // Spellings seen in the legacy ledger (spec 01 §2).
@@ -12,12 +12,37 @@ describe("normalizeAlias", () => {
     ["Araldite Standard 36gm", "araldite standard 36 g"],
     ["Primer 1.5 Litre", "primer 1.5 l"],
     ["Birla Putty 40Kg Bag.", "birla putty 40 kg bag"],
+    ["Fevicol DDl 1 Kg", "fevicol ddl 1 kg"],
+    ["UC Exterior Emulsion Dark Shade / Signal Red Plus 4-Lit", "uc exterior emulsion dark shade signal red plus 4 l"],
+    ["Cement 5 K.G.", "cement 5 kg"],
+    ["Thinner 500 M.L", "thinner 500 ml"],
+    ["Primer 1.0 L.T.R", "primer 1 l"],
+    ["Stainer .5 Ltr's", "stainer 0.5 l"],
+    ["Putty 1.50 Kgs", "putty 1.5 kg"],
+    ["Sealer 20 Lts", "sealer 20 l"],
+    ["Fevikwik 200 Grm - 12 Nos", "fevikwik 200 g 12 pcs"],
+    ["Wall.Care", "wall care"],
+    ["   ", ""],
   ])("%s → %s", (input, expected) => {
     expect(normalizeAlias(input)).toBe(expected);
   });
 
-  it("drops noise words", () => {
+  it("drops noise words and phrases", () => {
     expect(normalizeAlias("Fevicol NF Heatx 1L", ["NF"])).toBe("fevicol heatx 1 l");
+    expect(normalizeAlias("UC Ready Mix Primer N.F.", ["ready mix", "nf", " "])).toBe("uc primer");
+    expect(normalizeAlias("Mixer Grinder", ["mix"])).toBe("mixer grinder");
+  });
+});
+
+describe("searchTerms", () => {
+  it("keeps a number with its unit as one pack size", () => {
+    expect(searchTerms(normalizeAlias("Fevicol heatx 1L 12"))).toEqual([
+      { text: "fevicol", kind: "word" },
+      { text: "heatx", kind: "word" },
+      { text: "1 l", kind: "pack" },
+      { text: "12", kind: "number" },
+    ]);
+    expect(searchTerms("")).toEqual([]);
   });
 });
 

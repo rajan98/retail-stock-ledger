@@ -4,6 +4,7 @@ import { D } from "@/core/money";
 const UNIT_SPELLINGS: Record<string, string> = {
   l: "l",
   lt: "l",
+  lts: "l",
   ltr: "l",
   ltrs: "l",
   lit: "l",
@@ -21,6 +22,8 @@ const UNIT_SPELLINGS: Record<string, string> = {
   g: "g",
   gm: "g",
   gms: "g",
+  grm: "g",
+  grms: "g",
   gram: "g",
   grams: "g",
   mtr: "m",
@@ -34,18 +37,23 @@ const UNIT_SPELLINGS: Record<string, string> = {
   ps: "pcs",
   piece: "pcs",
   pieces: "pcs",
+  nos: "pcs",
 };
 
-/**
- * Canonical form used to compare item text: lowercase, units unified ("1-Liter", "1Lit", "1 Ltr" → "1 l"),
- * punctuation removed, decimals kept, and the organization's noise words dropped.
- */
-export function normalizeAlias(text: string, noiseWords: readonly string[] = []): string {
-  const noise = new Set(noiseWords.map((w) => w.trim().toLowerCase()).filter(Boolean));
+const UNITS = new Set(Object.values(UNIT_SPELLINGS));
+
+/** Lowercase words with unified units and without punctuation. */
+function words(text: string): string[] {
   return (
     text
       .normalize("NFKC")
       .toLowerCase()
+      // "Ltr's" → "ltrs", and dotted abbreviations "K.G.", "M.L." → "kg", "ml".
+      .replace(/['’]/g, "")
+      .replace(/(?<!\p{L})(\p{L})\.(?=\p{L}(?!\p{L}))/gu, "$1")
+      // ".5" → "0.5", "1.50" → "1.5", "1.0" → "1"
+      .replace(/(^|[\s(-])\.(?=\d)/g, "$10.")
+      .replace(/\d+\.\d+/g, (number) => number.replace(/\.?0+$/, ""))
       // Keep dots only inside numbers ("1.5"), drop other punctuation.
       .replace(/(\d)\.(\d)/g, "$1§$2")
       .replace(/[^\p{L}\p{N}§]+/gu, " ")
@@ -55,9 +63,41 @@ export function normalizeAlias(text: string, noiseWords: readonly string[] = [])
       .split(/\s+/)
       .filter(Boolean)
       .map((word) => UNIT_SPELLINGS[word] ?? word)
-      .filter((word) => !noise.has(word))
-      .join(" ")
   );
+}
+
+/**
+ * Canonical form used to compare item text: lowercase, units unified ("1-Liter", "1Lit", "1 Ltr" → "1 l"),
+ * punctuation removed, decimals kept, and the organization's noise words (or phrases) dropped.
+ */
+export function normalizeAlias(text: string, noiseWords: readonly string[] = []): string {
+  let padded = ` ${words(text).join(" ")} `;
+  for (const noise of noiseWords) {
+    const phrase = words(noise).join(" ");
+    if (!phrase) continue;
+    while (padded.includes(` ${phrase} `)) padded = padded.replace(` ${phrase} `, " ");
+  }
+  return padded.trim();
+}
+
+export type SearchTerm = { text: string; kind: "word" | "number" | "pack" };
+
+/** Terms of a normalized query. A number followed by its unit ("1 l") stays one pack-size term. */
+export function searchTerms(normalized: string): SearchTerm[] {
+  const tokens = normalized.split(" ").filter(Boolean);
+  const terms: SearchTerm[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    const isNumber = /^\d+(\.\d+)?$/.test(token);
+    const unit = tokens[i + 1];
+    if (isNumber && unit && UNITS.has(unit)) {
+      terms.push({ text: `${token} ${unit}`, kind: "pack" });
+      i++;
+    } else {
+      terms.push({ text: token, kind: isNumber ? "number" : "word" });
+    }
+  }
+  return terms;
 }
 
 export type ItemNameParts = {

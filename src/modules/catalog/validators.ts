@@ -74,7 +74,8 @@ const itemShape = {
     .regex(/^(\d{4,8})?$/, "Enter a 4 to 8 digit HSN code")
     .nullish()
     .transform((v) => v || null),
-  gstRate: decimalString(PCT_INPUT),
+  /** Blank takes the category's default rate, else `DEFAULT_GST_RATE`. */
+  gstRate: optionalDecimalString(PCT_INPUT),
   mrp: optionalDecimalString(MONEY_INPUT),
   trackStock: z.boolean(),
   description: optionalText(1000),
