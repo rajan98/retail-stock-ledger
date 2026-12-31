@@ -50,6 +50,20 @@
       "when": 1798732902090,
       "tag": "0006_rsl_owner_pins_drop_unused",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798735414963,
+      "tag": "0007_rsl_catalog",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798735418665,
+      "tag": "0008_rsl_catalog_triggers",
+      "breakpoints": true
     }
   ]
 }

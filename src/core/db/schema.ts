@@ -5,3 +5,4 @@ export * from "../tenancy/schema";
 export * from "../entitlements/schema";
 export * from "../settings/schema";
 export * from "../audit/schema";
+export * from "../../modules/catalog/schema";

@@ -1,6 +1,7 @@
 import { config } from "dotenv";
 import type { TestProject } from "vitest/node";
 import { runMigrations } from "../../scripts/lib/migrate";
+import { runSystemSeed } from "../../scripts/lib/seed";
 import { startEmbeddedDb } from "./embedded-db";
 import { readExternalTestDb, type TestDbConfig } from "./test-db";
 
@@ -20,6 +21,7 @@ export default async function setup(project: TestProject) {
 
   try {
     await runMigrations(db.migratorUrl);
+    await runSystemSeed(db.migratorUrl);
   } catch (error) {
     await stop?.();
     throw error;

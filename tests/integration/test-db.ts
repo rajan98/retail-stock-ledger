@@ -1,5 +1,6 @@
 // Test database access for integration tests, with the safety guard of docs/spec/08-testing-and-quality.md §5.
 import postgres from "postgres";
+import { runSystemSeed } from "../../scripts/lib/seed";
 
 export type TestDbConfig = {
   /** Runtime role rsl_app. */
@@ -87,4 +88,6 @@ export async function truncateRsl(): Promise<void> {
   } finally {
     await sql.end();
   }
+  // System data (units) is part of every database.
+  await runSystemSeed(getTestDbConfig().migratorUrl);
 }

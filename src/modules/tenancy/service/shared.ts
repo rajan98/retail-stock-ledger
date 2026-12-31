@@ -1,19 +1,15 @@
 // Internal helpers of the tenancy services (not part of the public API).
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, inArray } from "drizzle-orm";
 import type { Tx } from "@/core/db";
 import { scopeOrg } from "@/core/db/scope";
 import { getEntitlements } from "@/core/entitlements";
 import { AppError } from "@/core/errors";
-import { organizations, stores } from "@/core/tenancy/schema";
+import { stores } from "@/core/tenancy/schema";
 import { countActiveMembers, countActiveStores } from "../queries";
 
-/** Locks the organization row, so limit and owner checks are serialized per organization. */
-export async function lockOrganization(tx: Tx, orgId: string) {
-  const [org] = await tx.select().from(organizations).where(eq(organizations.id, orgId)).for("update");
-  if (!org) throw new AppError("NOT_FOUND", "Organization not found.");
-  return org;
-}
+export { onUniqueViolation } from "@/core/db/unique";
+export { lockOrganization } from "@/core/tenancy/lock";
 
 const LIMITS = {
   "stores.max": { count: countActiveStores, noun: "store" },
@@ -40,19 +36,4 @@ export async function assertStoresInOrg(tx: Tx, orgId: string, storeIds: string[
     .from(stores)
     .where(and(scopeOrg(stores, { orgId }), inArray(stores.id, storeIds)));
   if (rows.length !== new Set(storeIds).size) throw new AppError("NOT_FOUND", "Store not found.");
-}
-
-/** Maps a unique-constraint violation (a race past the pre-check) to `CONFLICT`. */
-export async function onUniqueViolation<T>(messages: Record<string, string>, run: () => Promise<T>): Promise<T> {
-  try {
-    return await run();
-  } catch (error) {
-    for (let e: unknown = error; typeof e === "object" && e !== null; e = (e as { cause?: unknown }).cause) {
-      const { code, constraint_name: constraint } = e as { code?: string; constraint_name?: string };
-      if (code === "23505" && constraint && messages[constraint]) {
-        throw new AppError("CONFLICT", messages[constraint], { cause: error });
-      }
-    }
-    throw error;
-  }
 }

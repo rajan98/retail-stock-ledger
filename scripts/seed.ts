@@ -1,9 +1,7 @@
 // pnpm db:seed: seeds system data (idempotent).
 import { config } from "dotenv";
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
 import { logger } from "@/core/logger";
-import { seedSystem } from "../db/seeds/system";
+import { runSystemSeed } from "./lib/seed";
 
 config({ path: ".env.local", quiet: true });
 
@@ -13,13 +11,10 @@ if (!url) {
   process.exit(1);
 }
 
-const client = postgres(url, { max: 1, prepare: false });
 try {
-  await drizzle(client).transaction(seedSystem);
+  await runSystemSeed(url);
   logger.info("System seed complete");
 } catch (error) {
   logger.error("Seed failed", { error });
   process.exitCode = 1;
-} finally {
-  await client.end();
 }

@@ -3,11 +3,13 @@
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { runMigrations } from "../../scripts/lib/migrate";
+import { runSystemSeed } from "../../scripts/lib/seed";
 import { startEmbeddedDb } from "../integration/embedded-db";
 import { E2E_PORT, E2E_URL, SUPER_ADMIN } from "./env";
 
 const db = await startEmbeddedDb();
 await runMigrations(db.migratorUrl);
+await runSystemSeed(db.migratorUrl);
 
 const env = {
   APP_ENV: "local",

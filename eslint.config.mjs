@@ -25,6 +25,11 @@ const noRelativeCrossModule = {
   regex: `^(\\.\\./)+(${moduleNames})/(?!${PUBLIC_FILES})`,
   message: "Import other modules only from @/modules/<module>, or its client-safe actions/validators/types.",
 };
+// Seeds write through module tables.
+const seedImports = {
+  regex: "^(@/|(\\.\\./)+)modules/[^/]+/(?!schema$|types$)",
+  message: "Seeds may import only modules/<module>/schema and types.",
+};
 const noModulesInCore = {
   regex: "^(@/|\\.{1,2}/)(.*/)?modules($|/)",
   message: "src/core must not import from modules.",
@@ -66,6 +71,7 @@ const eslintConfig = defineConfig([
     noRelativeCrossModule,
     noNext,
   ),
+  restrict(["db/seeds/**/*.ts"], noSupabase, noBetterAuth, seedImports),
   restrict(["src/modules/*/schema.ts"], noSupabase, noBetterAuth, onlyModuleSchemasFromSchema),
   // Module tests may import anything except vendor SDKs.
   restrict(["**/__tests__/**"], noSupabase, noBetterAuth),
