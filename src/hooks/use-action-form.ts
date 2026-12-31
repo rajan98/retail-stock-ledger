@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState, useTransition } from "react";
-import { useForm, type DefaultValues, type FieldValues, type Path } from "react-hook-form";
+import { useForm, type DefaultValues, type FieldValues, type Path, type Resolver } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
 import type { ActionResult } from "@/core/errors";
@@ -28,12 +28,13 @@ export function useActionForm<I extends FieldValues, R>({
   const [pending, startTransition] = useTransition();
   const [formError, setFormError] = useState<string | null>(null);
   // `raw: true`: the server receives what the user typed and applies the same transforms itself.
-  const form = useForm<I>({ resolver: zodResolver(schema as never, undefined, { raw: true }), defaultValues });
+  const resolver = zodResolver(schema as never, undefined, { raw: true }) as unknown as Resolver<I>;
+  const form = useForm<I>({ resolver, defaultValues });
 
   const onSubmit = form.handleSubmit((values) => {
     setFormError(null);
     startTransition(async () => {
-      const result = await action(values as I);
+      const result = await action(values);
       if (result.ok) {
         if (successMessage) toast.success(successMessage);
         onSuccess?.(result.data);
