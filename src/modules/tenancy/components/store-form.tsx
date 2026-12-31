@@ -9,10 +9,10 @@ import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { ActionResult } from "@/core/errors";
-import { GST_REGISTRATION_TYPES, type GstRegistrationType } from "@/core/tenancy/types";
+import { GST_REGISTRATION_TYPES } from "@/core/tenancy/types";
 import { useActionForm } from "@/hooks/use-action-form";
-import { GST_STATES, type Store } from "../types";
-import { storeCreateSchema, storeUpdateSchema } from "../validators";
+import { GST_TYPE_LABELS, GST_STATES, type Store } from "../types";
+import { stateWithoutGstin, storeCreateSchema, storeUpdateSchema } from "../validators";
 import { FormError, TextAreaField, TextField } from "@/components/shared/form/form-fields";
 
 export type StoreCreateValues = z.input<typeof storeCreateSchema>;
@@ -25,12 +25,6 @@ export type StoreFormProps = {
   | { store?: undefined; onSubmit: (values: StoreCreateValues) => Promise<ActionResult<unknown>> }
   | { store: Store; onSubmit: (values: StoreUpdateValues) => Promise<ActionResult<unknown>> }
 );
-
-export const GST_TYPE_LABELS: Record<GstRegistrationType, string> = {
-  regular: "Regular",
-  composition: "Composition",
-  unregistered: "Unregistered",
-};
 
 const STATE_OPTIONS = Object.entries(GST_STATES).sort(([a], [b]) => a.localeCompare(b));
 
@@ -132,8 +126,9 @@ export function StoreForm(props: StoreFormProps) {
                 onValueChange={(value) => {
                   field.onChange(value);
                   if (value !== "unregistered") return;
+                  const { gstin, stateCode } = form.getValues();
+                  form.setValue("stateCode", stateWithoutGstin(gstin, stateCode));
                   form.setValue("gstin", "");
-                  form.setValue("stateCode", "");
                   form.clearErrors(["gstin", "stateCode"]);
                 }}
                 className="flex flex-wrap gap-4"
@@ -147,8 +142,8 @@ export function StoreForm(props: StoreFormProps) {
               </RadioGroup>
             )}
           />
-          {registered ? (
-            <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {registered ? (
               <TextField
                 id="store-gstin"
                 label="GSTIN"
@@ -165,32 +160,32 @@ export function StoreForm(props: StoreFormProps) {
                   },
                 })}
               />
-              <Controller
-                control={form.control}
-                name="stateCode"
-                render={({ field }) => (
-                  <Field data-invalid={Boolean(errors.stateCode)}>
-                    <FieldLabel htmlFor="store-state">State</FieldLabel>
-                    <Select value={field.value ?? ""} onValueChange={field.onChange}>
-                      <SelectTrigger id="store-state" aria-invalid={Boolean(errors.stateCode)} className="w-full">
-                        <SelectValue placeholder="From the GSTIN" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {STATE_OPTIONS.map(([code, name]) => (
-                          <SelectItem key={code} value={code}>
-                            {code} · {name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FieldError errors={[errors.stateCode]} />
-                  </Field>
-                )}
-              />
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">Sales from this store carry no GST.</p>
-          )}
+            ) : null}
+            {/* Every store may have a state: purchases need it even without a GSTIN. */}
+            <Controller
+              control={form.control}
+              name="stateCode"
+              render={({ field }) => (
+                <Field data-invalid={Boolean(errors.stateCode)}>
+                  <FieldLabel htmlFor="store-state">State</FieldLabel>
+                  <Select value={field.value ?? ""} onValueChange={field.onChange}>
+                    <SelectTrigger id="store-state" aria-invalid={Boolean(errors.stateCode)} className="w-full">
+                      <SelectValue placeholder={registered ? "From the GSTIN" : "Choose a state"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STATE_OPTIONS.map(([code, name]) => (
+                        <SelectItem key={code} value={code}>
+                          {code} · {name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FieldError errors={[errors.stateCode]} />
+                </Field>
+              )}
+            />
+          </div>
+          {registered ? null : <p className="text-sm text-muted-foreground">Sales from this store carry no GST.</p>}
         </FieldSet>
 
         <FieldSet>

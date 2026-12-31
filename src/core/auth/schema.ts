@@ -103,9 +103,6 @@ export const ownerPins = rsl.table(
       .notNull()
       .references(() => users.id),
     pinHash: text("pin_hash").notNull(),
-    failedAttempts: integer("failed_attempts").notNull().default(0),
-    windowStartedAt: ts("window_started_at"),
-    lockedUntil: ts("locked_until"),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },
   (t) => [unique("rsl_uq_owner_pins_org_user").on(t.orgId, t.userId)],

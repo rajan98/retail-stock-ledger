@@ -4,10 +4,14 @@
 
 | Level | Tool | Scope | Location | DB |
 |---|---|---|---|---|
-| Unit | Vitest | Pure functions: money, tax, WAC math, numbering format, alias normalization, permission maps, validators | `src/**/__tests__/*.test.ts` | none |
-| Integration | Vitest | Services against a **real Postgres** (posting, cancel/reversal, settlements, concurrency, tenant isolation, migrations apply cleanly) | `src/modules/*/__tests__/*.int.test.ts`, `tests/integration/` | Dev: the shared database with `RSL_ALLOW_SHARED_TEST_DB=true` until real data exists, then a separate one (`DATABASE_URL_TEST`). CI: `postgres:17` service container |
-| Component | Vitest + Testing Library | Complex client components (`DocumentLinesEditor`, `PaymentSplitInput`, `AllocationGrid`) | `src/components/**/__tests__` | none |
-| E2E | Playwright | Critical user journeys in a browser | `tests/e2e/*.spec.ts` | Seeded local DB |
+| Unit | Vitest (`unit`) | Pure functions: money, tax, WAC math, numbering format, alias normalization, permission maps, validators | `src/**/__tests__/*.test.ts` | none |
+| Integration | Vitest (`integration`) | Services against a **real Postgres** (posting, cancel/reversal, settlements, concurrency, tenant isolation, migrations apply cleanly) | `src/**/__tests__/*.int.test.ts`, `tests/integration/` | Throwaway **embedded Postgres 17** ([ADR-0016](../adr/0016-embedded-test-database.md)); `DATABASE_URL_TEST` + `DIRECT_DATABASE_URL_TEST` override. CI: `postgres:17` service container |
+| Component | Vitest (`component`, jsdom) + Testing Library | Client components (forms; later `DocumentLinesEditor`, `PaymentSplitInput`, `AllocationGrid`) | `src/**/__tests__/*.test.tsx` | none |
+| E2E | Playwright (Chromium) | Critical user journeys in a browser | `tests/e2e/*.spec.ts` | Embedded Postgres with a seeded super admin |
+
+**E2E setup:** `playwright.config.ts` runs `pnpm build`, then `tests/e2e/server.ts`, which starts an embedded database,
+migrates it, creates the super admin of `tests/e2e/env.ts` and runs `next start` on port 3200. The developer database is
+never used.
 
 ## 2. What must be tested (minimum)
 
@@ -24,6 +28,9 @@
 - **Database isolation:** `rsl_app` has no privileges on any table in `public`.
 
 ## 3. E2E journeys (Playwright)
+
+Journeys 1 and 2 are implemented in `tests/e2e/onboarding.spec.ts`, plus switching between the stores of two
+organizations; the others arrive with their phases.
 
 1. Super admin creates an org with 2 stores allowed and its owner account → owner logs in.
 2. Owner creates 2 stores and a cashier limited to store 1; the cashier cannot see store 2 or its stock.
@@ -51,14 +58,15 @@ Lint rules (ESLint flat config) include:
 - `@typescript-eslint/no-explicit-any`: error.
 
 ## 5. Test data
-- Factories in `tests/factories/` (one per entity) built on the services, not on raw inserts, so invariants hold.
+- Tenancy tests build real orgs, stores and users through the services (`src/modules/tenancy/__tests__/fixtures.ts`).
+  Later factories (one per entity, in `tests/factories/`) use services, not raw inserts, so invariants hold.
 - Integration tests truncate `rsl` tables between files (`TRUNCATE … RESTART IDENTITY CASCADE` limited to schema `rsl`).
-- `truncateRsl()` and the integration setup run only with `APP_ENV=local` (set explicitly) or in CI, never for staging
-  or production. They refuse a test database that is the same database as `DATABASE_URL`/`DIRECT_DATABASE_URL`
-  (compared by project and database, not URL text) unless `RSL_ALLOW_SHARED_TEST_DB=true`.
-- With that flag set and `DATABASE_URL_TEST`/`DIRECT_DATABASE_URL_TEST` unset, tests use `DATABASE_URL`/`DIRECT_DATABASE_URL`.
-  **Once real RSL data exists, remove the flag and use a separate test database.**
-- One test run at a time per database: integration files run serially, and parallel subagents do not run them.
+- By default each run starts its own embedded database (no setup; Windows needs no Docker) and removes it afterwards.
+- With `DATABASE_URL_TEST`/`DIRECT_DATABASE_URL_TEST` set (both, also read from `.env.local`), tests use that database.
+  It needs `APP_ENV=local` or CI, never staging or production, and they refuse a database that is the same as
+  `DATABASE_URL`/`DIRECT_DATABASE_URL` (compared by project and database) unless `RSL_ALLOW_SHARED_TEST_DB=true`.
+  **Do not set that flag once real RSL data exists.**
+- Integration files run serially. Separate runs do not collide on the embedded database.
 - Never use real client data in tests or seeds.
 
 ## 6. Performance checks (Phase 11)

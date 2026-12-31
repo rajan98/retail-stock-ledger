@@ -33,7 +33,7 @@ export default async function UsersSettingsPage({ params }: { params: Promise<{ 
       <MembersManager
         members={members}
         stores={stores.map(({ id, name, code, isActive }) => ({ id, name, code, isActive }))}
-        actorRole={context.role}
+        actorRole={context.platformRole === "super_admin" ? null : context.role}
         onCreate={createMemberAction.bind(null, tenant)}
         onUpdate={updateMemberAction.bind(null, tenant)}
         onSetStatus={setMemberStatusAction.bind(null, tenant)}

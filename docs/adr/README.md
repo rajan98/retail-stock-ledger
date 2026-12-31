@@ -26,4 +26,5 @@ and from the relevant spec section, and mention it in your change record.
 | [0012](0012-restricted-entry-visibility.md) | Owner-only restricted views within one ledger | Accepted |
 | [0013](0013-admin-provisioned-accounts.md) | Admin-provisioned accounts, no email in v1 | Accepted |
 | [0014](0014-subagents-within-phases.md) | Parallel subagents inside a phase | Accepted |
-| [0015](0015-vercel-first-hosting.md) | Host on Vercel first; share the e-commerce Supabase project | Accepted |
+| [0015](0015-vercel-first-hosting.md) | Host on Vercel first; share the e-commerce Supabase project | Accepted (amended by ADR-0016) |
+| [0016](0016-embedded-test-database.md) | Tests use a throwaway embedded Postgres | Accepted |

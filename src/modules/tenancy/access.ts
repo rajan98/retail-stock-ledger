@@ -59,13 +59,14 @@ export type PasswordTarget = {
 };
 
 /**
- * Why `actor` may not set the target's password, or null (spec 05 §1.1, ADR-0013). Org administrators are limited
- * to non-owners whose only membership is their organization; platform administrators are never reachable.
+ * Why `actor` may not set the target's password, or null (spec 05 §1.1, ADR-0013). Nobody sets their own password
+ * here, super admin included. Org administrators are limited to non-owners whose only membership is their
+ * organization; platform administrators are never reachable for them.
  */
 export function passwordSetDenial(actor: TenancyActor, target: PasswordTarget): string | null {
+  if (target.userId === actor.userId) return "Change your own password on the Account page.";
   if (actor.platformRole === "super_admin") return null;
   if (!can(actor, "org.users.manage")) return "You do not have permission to do this.";
-  if (target.userId === actor.userId) return "Change your own password on the Account page.";
   if (target.platformRole === "super_admin" || target.memberships.some((m) => m.role === "owner")) {
     return "Only the platform administrator can set this password.";
   }

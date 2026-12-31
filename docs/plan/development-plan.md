@@ -77,7 +77,8 @@ If in doubt, **do not parallelize**. The time saved is small compared to the cos
 
 1. **Worktrees:** `git worktree add ../rsl-laneB -b phase/P06-sales main`. Each chat session opens its own folder.
    Never run two chat sessions in the same working folder (subagents of one session are covered by §8).
-   Each lane also needs its **own test database**; with only one, run the phases one after the other.
+   Tests use their own embedded database per run, so lanes can test at the same time (with `*_TEST` URLs set, each
+   lane needs its own test database).
 2. **Folder ownership:** a lane edits only the folders listed in its phase brief under "Owned paths". Changes needed in
    `src/core/**`, `src/components/shared/**` or another module must be **small and additive** (new exports only). Note them in
    the change record under "Shared files touched".

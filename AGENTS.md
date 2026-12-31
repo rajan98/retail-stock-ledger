@@ -134,8 +134,9 @@ tests/                         → e2e (Playwright) + integration helpers
 
 Module internal layout (same for every module, see `docs/spec/03-architecture.md` §5):
 `index.ts` (public API) · `schema.ts` · `types.ts` · `validators.ts` · `service.ts` · `queries.ts` · `actions.ts` · `components/` · `__tests__/`.
-**Other modules may import only from a module's `index.ts`** (exception: `schema.ts` files import other modules'
-`schema.ts` directly, because drizzle-kit cannot load `server-only` code).
+**Other modules may import only from a module's `index.ts`** and its client-safe `actions`, `validators` and `types`
+files (exception: `schema.ts` files import other modules' `schema.ts` directly, because drizzle-kit cannot load
+`server-only` code). Tenancy table definitions live in `src/core/` (`docs/spec/03-architecture.md` §2).
 
 ## 7. Commands (finalized in Phase 00. Keep this list in sync with `package.json`.)
 
@@ -144,8 +145,8 @@ Module internal layout (same for every module, see `docs/spec/03-architecture.md
 | `pnpm dev` | Local dev server (Node) |
 | `pnpm build` | Next.js production build |
 | `pnpm lint` / `pnpm typecheck` / `pnpm format` | Quality gates |
-| `pnpm test` | Unit + integration tests (Vitest). Integration needs `APP_ENV=local` and `DATABASE_URL_TEST` (or `RSL_ALLOW_SHARED_TEST_DB=true`, which **truncates `rsl` tables** in `DATABASE_URL`). Unit only: `pnpm test --project unit` |
-| `pnpm test:e2e` | Playwright end-to-end tests |
+| `pnpm test` | Unit, component and integration tests (Vitest). Integration runs on a throwaway embedded Postgres; `DATABASE_URL_TEST` + `DIRECT_DATABASE_URL_TEST` override it (**truncates `rsl` tables** there). Unit only: `pnpm test --project unit` |
+| `pnpm test:e2e` | Playwright end-to-end tests (builds the app, embedded database) |
 | `pnpm db:generate` | Generate a migration from schema changes (drizzle-kit) |
 | `pnpm db:generate:custom --name=<name>` | Create an empty custom SQL migration (for approved triggers/functions) |
 | `pnpm db:migrate` | Apply migrations (uses `DIRECT_DATABASE_URL`) |

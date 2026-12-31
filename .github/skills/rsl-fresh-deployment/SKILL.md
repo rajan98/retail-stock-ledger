@@ -91,7 +91,8 @@ tables were created by `postgres`, fix that with `alter table rsl.<t> owner to r
 pnpm rsl:create-super-admin --email <email> --name "<name>"
 ```
 Run it with `.env.local` (or exported variables) pointing at the target database. It prompts for the password unless
-`ADMIN_PASSWORD` is set; prefer the prompt and have the user type it.
+`ADMIN_PASSWORD` is set; prefer the prompt and have the user type it. Running it again for the same email resets the
+password and re-activates the account.
 
 ## Step 8: Smoke test
 1. `GET <NEXT_PUBLIC_SITE_URL>/api/health` → `{ ok: true }`.

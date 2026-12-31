@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { assignableRoles, MemberAccessFields } from "../components/member-access-fields";
 import { StoreForm } from "../components/store-form";
@@ -46,13 +46,30 @@ describe("member access fields", () => {
 });
 
 describe("store form", () => {
-  it("asks for GSTIN and state only for GST-registered stores", () => {
+  const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it("asks for a GSTIN only for GST-registered stores, and always offers the state", () => {
     render(<StoreForm doneHref="/stores" onSubmit={vi.fn()} />);
     expect(screen.queryByLabelText("GSTIN")).toBeNull();
+    expect(screen.getByText("State")).toBeDefined();
     fireEvent.click(screen.getByLabelText("Regular"));
     expect(screen.getByLabelText("GSTIN")).toBeDefined();
     expect(screen.getByText("State")).toBeDefined();
     fireEvent.click(screen.getByLabelText("Unregistered"));
     expect(screen.queryByLabelText("GSTIN")).toBeNull();
+  });
+
+  it("drops the GSTIN but keeps the state when the store becomes unregistered", async () => {
+    const onSubmit = vi.fn().mockResolvedValue({ ok: true, data: null });
+    render(<StoreForm doneHref="/stores" onSubmit={onSubmit} />);
+    type("Store name", "Main");
+    type("Store code", "main");
+    type("Document prefix", "MN");
+    fireEvent.click(screen.getByLabelText("Regular"));
+    type("GSTIN", "27ABCDE1234F1Z5");
+    fireEvent.click(screen.getByLabelText("Unregistered"));
+    fireEvent.click(screen.getByRole("button", { name: "Create store" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({ gstin: "", stateCode: "27" });
   });
 });

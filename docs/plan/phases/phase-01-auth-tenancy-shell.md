@@ -35,7 +35,7 @@
 6. **Tests:** permission matrix (table-driven), tenant isolation helpers, entitlement limits, suspended org read-only, settings resolution order.
 
 ### P01-T03 App shell and shared UI foundation
-1. `src/components/layout/`: `AppShell`, `TopBar` (store switcher, search placeholder, quick actions, user menu), `SideNav`
+1. `src/components/layout/`: `AppShell`, `TopBar` (store switcher, search placeholder, quick actions, user menu; quick actions are deferred until their pages exist), `SideNav`
    (from `nav-config.ts` with permission and entitlement filters), `MobileNav`, `StoreSwitcher` (same sub-path navigation, last store cookie).
 2. Routes: `/app` (redirect logic), `/app/[orgSlug]/[storeCode]` (empty dashboard placeholder), `/app/no-access`.
 3. Shared components: `PageHeader`, `DataTable` (server pagination, sort, filters via nuqs, mobile card mode), `PermissionGate`,
@@ -58,17 +58,43 @@ tables, scoped request checks, owner menu, store presets and overrides. Include 
 Use synthetic entries to test predicates before business documents exist. Hand off the policy to both lanes.
 
 ## Acceptance criteria
-- [ ] Default-off, non-owner denial, PIN throttling, expiry, lock, store switch and disable/re-enable tested server-side.
-- [ ] Changing or resetting one store profile leaves another store and all permissions unchanged.
-- [ ] E2E journeys 1 and 2 from [08-testing-and-quality.md §3](../../spec/08-testing-and-quality.md) pass.
-- [ ] A user with stores in 2 orgs can switch between all of them. A cashier limited to one store cannot open the other (404).
-- [ ] Creating a store beyond `stores.max` or a user beyond `users.max` fails with `LIMIT_REACHED` (UI message).
-- [ ] An org admin cannot set an owner's password, or that of a user who also belongs to another org.
+- [x] Default-off, non-owner denial, PIN throttling, expiry, lock, store switch and disable/re-enable tested server-side.
+- [x] Changing or resetting one store profile leaves another store and all permissions unchanged.
+- [x] E2E journeys 1 and 2 from [08-testing-and-quality.md §3](../../spec/08-testing-and-quality.md) pass.
+- [x] A user with stores in 2 orgs can switch between all of them. A cashier limited to one store cannot open the other (404).
+- [x] Creating a store beyond `stores.max` or a user beyond `users.max` fails with `LIMIT_REACHED` (UI message).
+- [x] An org admin cannot set an owner's password, or that of a user who also belongs to another org.
 - [ ] Every mutation is written through `defineAction` and audited.
-- [ ] Login rate limiting works (6th attempt blocked).
+  _(Exceptions: `signInAction` and `signOutAction` do not use `defineAction`; both are audited. No test sweeps every action.)_
+- [x] Login rate limiting works (6th attempt blocked).
 
 ## Docs to update
 05-auth-tenancy-rbac, modules/platform-admin, 06-ui-ux (if layout deviates), 07 registry, 04-database (final columns), STATUS, change records, CHANGELOG.
 
 ## Handoff notes
-_(fill at end)_
+**Built:** T01–T06 ([change record](../../changes/2026-12-31-006-p01-auth-tenancy.md)). Migrations `0002`–`0006`. Status: in review.
+Find code in the [shared code registry](../../spec/07-shared-code-registry.md) and [Spec 05 §6](../../spec/05-auth-tenancy-rbac.md#6-code-map).
+
+**What P02 needs to know**
+- **Actions:** `defineAction({ scope: 'store' | 'org', permission, entitlement?, readOnly?, input, handler(ctx, input) })`
+  returns `(tenant: { orgSlug, storeCode? }, input) => Promise<ActionResult<R>>`. Scope `platform`/`user` returns
+  `(input) => …` with a `UserContext`. The handler calls `revalidatePath`. Services open `withTransaction(ctx, …)` and
+  call `recordAudit(tx, ctx, { action: 'item.create', entityType, entityId, summary, before, after })`.
+- **Pages:** `await getRequestContext(orgSlug, storeCode?)`, then check the permission yourself (`hasPermission`, else
+  `notFound()`). `ctx` has `db`, `orgId`, `storeId`, `permissions`, `entitlements`, `entryView`.
+- **Scoping:** `scopeOrg(table, ctx)` / `scopeStore(table, ctx)` on every query; add `scopeEntryVisibility(table, ctx)` on
+  tables with `entry_visibility` (helpers `entryVisibility()`, `entryVisibilityCheck()`). Catalog tables are org-level.
+- **New tables:** export from `src/core/db/schema.ts`, add `updated_at` triggers in a custom migration.
+- **UI:** `DataTable` + `createDataTableColumnHelper` (columns at module scope); the server page reads the URL with
+  `parseTableParams`. The tenant layout already provides `NuqsAdapter`. Forms use `useActionForm` +
+  `components/shared/form/form-fields.tsx`; confirmations `ConfirmDialog` (`ActionConfirmDialog` when it runs a server
+  action); headers `PageHeader`. Search filters use `containsPattern`.
+- **Navigation:** add entries to `NAV_ITEMS` in `components/layout/nav-config.ts`.
+- **Entitlements and settings:** `requireEntitlement`/`getLimit`; `getSetting({ db, orgId, storeId }, key)`. Item columns
+  follow `resolveStoreProfile(profile, overrides)`.
+- **Imports:** from other modules use `@/modules/<m>` (server) or its `actions`/`validators`/`types` files (client).
+- **Tests:** `*.int.test.ts` runs on the embedded database; call `truncateRsl()` in `beforeAll` and build data with
+  `src/modules/tenancy/__tests__/fixtures.ts` (`createSuperAdmin`, `setupOrg`, `userContext`, `contextFor`).
+
+**Deviations:** [Spec 11 §6](../../spec/11-restricted-access-and-store-profiles.md#6-p01-status-and-deviations); table
+definitions of tenancy are in `core`; open code gaps in [STATUS](../STATUS.md).

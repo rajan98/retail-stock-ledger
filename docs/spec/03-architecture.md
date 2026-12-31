@@ -11,7 +11,7 @@ Exact versions are pinned in `package.json` during Phase 00 and recorded in the 
 | Package manager | **pnpm** | 10.28.2 (Node 22) | |
 | DB | **PostgreSQL** (Supabase-hosted, used as plain Postgres) | 17 | [ADR-0003](../adr/0003-schema-rsl-and-prefix.md) |
 | ORM / migrations | **Drizzle ORM + drizzle-kit**, driver **postgres.js** | orm 0.45.4, kit 0.31.11, postgres 4.4.0 | [ADR-0002](../adr/0002-orm-drizzle.md) |
-| Auth | **Better Auth** (self-hosted, tables in our schema) behind `AuthProvider` | _Phase 01_ | [ADR-0005](../adr/0005-auth-better-auth-behind-adapter.md) |
+| Auth | **Better Auth** (self-hosted, tables in our schema) behind `AuthProvider` | 1.7.32 | [ADR-0005](../adr/0005-auth-better-auth-behind-adapter.md) |
 | Validation | **Zod** | 4.6.7 | Shared client/server schemas |
 | UI | **Tailwind CSS** + **shadcn/ui** (Radix) + **lucide-react** icons | tailwind 4.3, shadcn 4.24.1 (`radix-nova`, `field` instead of `form`), lucide 1.98.0 | |
 | Tables | **TanStack Table** | 9.3.8 | One shared `DataTable` |
@@ -28,7 +28,7 @@ Exact versions are pinned in `package.json` during Phase 00 and recorded in the 
 | Printing / PDF | Print-optimized HTML routes (A4 and 80 mm thermal CSS) → browser print / "Save as PDF" | | Works on every host |
 | IDs | **UUID v7** generated in app (`uuidv7` package) | 1.2.1 | Time-sortable, portable |
 | Logging | Small structured JSON logger over `console` (`src/core/logger`) | | Works on Vercel + Node |
-| Unit/integration tests | **Vitest** (+ real Postgres for integration: test project, CI container) | 5.1.2 | |
+| Unit/integration tests | **Vitest** + Testing Library (jsdom held at major 27 for Node 22.14). Integration uses a throwaway **embedded-postgres** (CI: service container) | vitest 5.1.2, jsdom 27.4.0, embedded-postgres 17.12.0-beta.19 | [ADR-0016](../adr/0016-embedded-test-database.md) |
 | E2E tests | **Playwright** | 1.66.1 | |
 | Hosting | **Vercel** (Node runtime, serverless). Plain Node / Docker compatible | Node ≥ 22.12 | [ADR-0015](../adr/0015-vercel-first-hosting.md) |
 | CI | GitHub Actions, manual runs only (`workflow_dispatch`); never deploys | | [ADR-0015](../adr/0015-vercel-first-hosting.md) |
@@ -63,8 +63,12 @@ Exact versions are pinned in `package.json` during Phase 00 and recorded in the 
 Rules:
 - `src/app` must not contain business logic or Drizzle queries. It calls `queries.ts` (reads) or `actions.ts` (writes).
 - `service.ts` must not import from `next/*` (keeps it testable and portable). Cache revalidation happens in `actions.ts`.
-- Cross-module calls go through the target module's `index.ts` exports only (enforced by ESLint `no-restricted-imports`).
-- `core/*` never imports from `modules/*`.
+- Cross-module imports are enforced by ESLint `no-restricted-imports` (`eslint.config.mjs`). Allowed from outside a module:
+  `@/modules/<m>` (index), and the client-safe files `actions`, `validators`, `types` (also prefixed, e.g.
+  `ledger-actions`, `ledger-validators`). Client components use those files, because `index.ts` pulls in server code.
+- `core/*` never imports from `modules/*` (except the schema barrel importing `schema.ts`).
+- Tenancy **table definitions live in `core`** (`core/tenancy/schema.ts`, `core/auth/schema.ts`, …) because request-context
+  resolution reads them. `modules/tenancy` owns the services and screens.
 - When an earlier module needs later data, the later module composes it (e.g. `inventory.searchItemsWithStock`).
 - Allowed module dependency direction (no cycles):
   `tenancy → catalog → inventory → parties → purchasing / sales → cash → analytics`. `media` and `data-import` may use any.
@@ -75,30 +79,35 @@ Rules:
 ```
 src/
   app/
+    page.tsx                                      # redirects to /app
     (public)/login/
-    (tenant)/account/password/                    # change own password
+    (account)/account/password/                   # change own password (no app shell)
     (platform)/platform/...                       # super admin console
-    (tenant)/app/[orgSlug]/settings/...           # org-level settings (stores, users, org, import)
+    (tenant)/app/                                 # redirect to last/first store; app/no-access
+    (tenant)/app/[orgSlug]/overview/              # all stores (owner/admin)
+    (tenant)/app/[orgSlug]/settings/...           # org-level settings (org, stores, users, preferences; later import)
     (tenant)/app/[orgSlug]/[storeCode]/...        # store workspace (dashboard, sales, purchases, stock…)
-    i/[token]/                                    # public shared invoice view
-    api/auth/[...all]/route.ts                    # Better Auth handler (via AuthProvider)
+    i/[token]/                                    # public shared invoice view (P06)
+    api/auth/[...all]/route.ts                    # AuthProvider.handler: serves only get-session and sign-out
     api/cron/[job]/route.ts                       # scheduled jobs (secured with CRON_SECRET)
     api/health/route.ts
   core/
-    actions/        defineAction(), defineRoute(), ActionResult
-    audit/          recordAudit()
-    auth/           AuthProvider interface, better-auth implementation, permissions.ts, session helpers
-    context/        RequestContext type, getRequestContext(), resolveTenant()
+    actions/        define-action.ts (defineAction, authorizeUser, authorizeTenant), define-route.ts (defineRoute)
+    audit/          record.ts (recordAudit), schema.ts
+    auth/           provider.ts (AuthProvider, getAuth), better-auth/, sign-in.ts, actions.ts, rate-limit.ts,
+                    permissions.ts, require-permission.ts, ledger-access.ts, password.ts, schema.ts, components/
+    context/        types.ts (RequestContext, UserContext), server.ts (getRequestContext…), tenant.ts (resolveTenant), request-info.ts
+    tenancy/        schema.ts (organizations, stores, memberships, membership_stores), types.ts
     db/             client.ts (lazy, one per instance), tx.ts, scope.ts, columns.ts, schema.ts (pgSchema 'rsl' + barrel)
     dates/          business date, fiscal year, store timezone
-    entitlements/   registry.ts (keys + defaults), service.ts (requireEntitlement, getLimits)
+    entitlements/   registry.ts (keys + defaults), service.ts (getEntitlements, requireEntitlement, getLimit), schema.ts
     env/            env.ts (Zod-validated env accessor)
     errors/         AppError, error codes, toActionResult()
     logger/         logger.ts
     money/          decimal helpers, rounding, formatting (en-IN), amount in words
     numbering/      nextDocumentNumber()
     period-lock/    assertDateOpen()
-    settings/       registry.ts (keys, types, defaults, scope), service.ts
+    settings/       registry.ts (keys, types, defaults, scope), service.ts, store-profile.ts, schema.ts
     storage/        StorageAdapter interface + supabase, s3-compatible and memory (tests) implementations
     tax/            gst.ts (line + document computation, tax mode)
     ids/            newId() (uuid v7)
@@ -107,39 +116,50 @@ src/
   components/
     ui/             shadcn primitives (generated; import `cn` from the shadcn `cn` package)
     shared/         reusable app components (see 07-shared-code-registry.md)
-    layout/         AppShell, TopBar, StoreSwitcher, SideNav, MobileNav
+    layout/         AppShell, TopBar, StoreSwitcher, SideNav, MobileNav, LedgerViewSwitcher, nav-config.ts, store-path.ts
   lib/utils.ts      shadcn re-export of `cn` (generated)
   hooks/            shared client hooks
-  styles/           globals.css (Tailwind + theme tokens)
+  app/globals.css   Tailwind + theme tokens
 db/ bootstrap/ migrations/ seeds/
-scripts/            create-super-admin.ts, reconcile-stock.ts, seed.ts
-tests/              e2e/ (Playwright), integration/setup.ts, fixtures/
+scripts/            create-super-admin.ts, lib/super-admin.ts, migrate.ts, seed.ts (reconcile-stock.ts in P03)
+tests/              e2e/ (Playwright + server.ts), integration/ (embedded-db.ts, test-db.ts, setup), stubs/
 ```
 
 ## 4. Request lifecycle (mutation)
 
 ```
-Client form ──(server action)──▶ defineAction({ input: zodSchema, permission: 'purchase.write', entitlement?, audit? })
-  1. auth.getSession()                       → 401 if none
-  2. resolveTenant(orgSlug, storeCode)       → membership + store access check → 403
-  3. org status check (suspended → read-only) → 403 for writes
-  4. requirePermission(ctx, permission)       → 403
-  5. requireEntitlement(ctx, key)             → 403 FEATURE_DISABLED
-  6. input = schema.parse(raw)               → 422 with field errors
-  7. result = await service.fn(ctx, input)   (service opens withTransaction(ctx, tx => …) as needed)
-  8. revalidatePath / revalidateTag
+Client form ──(server action)──▶ defineAction({ scope, permission, entitlement?, readOnly?, input, handler })
+  1. authorizeUser(scope): getUserContext() (session) → UNAUTHENTICATED; `platform` also needs super_admin → FORBIDDEN
+  2. authorizeTenant (scope org|store): buildRequestContext → org + membership + store access → NOT_FOUND
+  3. suspended org and not `readOnly` and not super_admin → ORG_SUSPENDED
+  4. requirePermission(ctx, permission)       → FORBIDDEN
+  5. requireEntitlement(ctx, key)             → FEATURE_DISABLED
+  6. input = options.input.parse(raw)         → VALIDATION with fieldErrors
+  7. data = await handler(ctx, input)        (calls the service; services open withTransaction, audit inside it)
+  8. the handler calls revalidatePath itself
   9. return { ok: true, data } | { ok: false, error: { code, message, fieldErrors? } }
 ```
 
-`RequestContext` (built once per request, cached with React `cache()`):
+- Scopes: `org` and `store` actions are called as `action({ orgSlug, storeCode? }, input)` and get a `RequestContext`;
+  `platform` and `user` actions are called as `action(input)` and get a `UserContext`.
+- The only exceptions: `signInAction` (anonymous; guards are in `core/auth/sign-in.ts#signIn`) and `signOutAction`.
+- Pages use `getRequestContext(orgSlug, storeCode?)`, `requireUserPage()` or `requireSuperAdminPage()` (404 for what the
+  user may not see). Every page checks its own permission; layouts do not re-run on client navigation.
+- `defineRoute({ scope, permission?, entitlement?, handler })` is the route-handler equivalent. Unsafe methods need a
+  same-origin `Origin` header.
+
+`RequestContext` (`core/context/types.ts`):
 ```ts
-type RequestContext = {
-  userId: string; userEmail: string; platformRole: 'super_admin' | null;
-  orgId: string; orgSlug: string; orgStatus: 'trial' | 'active' | 'suspended';
-  storeId: string | null; storeCode: string | null; storeTimezone: string;
-  role: OrgRole; permissions: ReadonlySet<Permission>;
-  db: Db;                      // shared Drizzle instance from getDb()
-  requestId: string; ip?: string; userAgent?: string;
+type UserContext = {
+  requestId: string; ip: string; userAgent: string | null;
+  db: Db; userId: string; userEmail: string; userName: string; sessionId: string;
+  platformRole: 'super_admin' | null;
+};
+type RequestContext = UserContext & {
+  orgId: string; orgSlug: string; orgName: string; orgStatus: 'trial' | 'active' | 'suspended'; trialEndsAt: Date | null;
+  storeId: string | null; storeCode: string | null; storeName: string | null; storeTimezone: string;
+  role: OrgRole; allStores: boolean; permissions: ReadonlySet<Permission>;
+  entitlements: Entitlements; entryView: 'authorized' | 'internal' | 'consolidated';
 };
 ```
 
@@ -147,14 +167,14 @@ type RequestContext = {
 
 | File | Contains | May import |
 |---|---|---|
-| `index.ts` | Public API: re-exports the services, queries, types and components other modules may use | own files |
-| `schema.ts` | Drizzle table definitions for this module (all `rsl.table('rsl_…')`) | `core/db/columns`, `core/db/rsl-schema` (not `core/db`), other modules' `schema.ts` directly for FKs |
-| `types.ts` | `as const` enums, domain types | – |
+| `index.ts` | Public API for server code: services, queries, types, actions and components | own files |
+| `schema.ts` | Drizzle table definitions for this module (all `rsl.table('rsl_…')`). Tenancy tables are in `core` (§2) | `core/db/columns`, `core/db/rsl-schema` (not `core/db`), other modules' `schema.ts` directly for FKs |
+| `types.ts` | `as const` enums, domain types (client-safe) | – |
 | `validators.ts` | Zod schemas for inputs (shared client + server) | `types.ts`, `core/money` |
 | `service.ts` | Mutations and business rules (server-only) | core, other modules' `index.ts` |
 | `queries.ts` | Read models (server-only) | core |
-| `actions.ts` | `'use server'` wrappers created with `defineAction` | service, validators |
-| `components/` | UI for this module | `components/shared`, `components/ui` |
+| `actions.ts` | `'use server'` wrappers created with `defineAction` (importable from anywhere) | service, validators |
+| `components/` | UI for this module (`components/index.ts` re-exports what routes use) | `components/shared`, `components/ui`, own `actions`/`validators`/`types` |
 | `__tests__/` | Unit + integration tests | anything |
 
 Big modules may split `service.ts` into `service/<feature>.ts`, re-exported from `service/index.ts`.
@@ -164,7 +184,7 @@ Big modules may split `service.ts` into `service/<feature>.ts`, re-exported from
 | Capability | Interface (in `src/core/…`) | Implementations | Selected by |
 |---|---|---|---|
 | Database | Drizzle `Db` from `core/db/client.ts#getDb()` | `postgres.js` over any Postgres URL, pooled or direct | `DATABASE_URL` |
-| Auth | `AuthProvider` (`getSession`, `signInWithPassword`, `signOut`, `createUser`, `setPassword`, `changePassword`, `handler`) | `better-auth` | `AUTH_PROVIDER` (`better-auth`) |
+| Auth | `AuthProvider` from `core/auth/provider.ts#getAuth()` (`getSession`, `signInWithPassword`, `signOut`, `createUser`, `setPassword`, `verifyPassword`, `changePassword`, `revokeSessions`, `handler`) | `better-auth` (`core/auth/better-auth/`) | `AUTH_PROVIDER` (`better-auth`) |
 | Object storage | `StorageAdapter` (`createUploadUrl`, `createDownloadUrl`, `head`, `delete`, `copy`) | `supabase` (Storage REST API), `s3` (any S3-compatible: GCS interop, R2, AWS S3, Supabase S3), `memory` (tests), `none` (default) | `STORAGE_PROVIDER` |
 | Email (backlog) | `EmailAdapter` (`send({ to, subject, html, text })`) | none in v1 | `EMAIL_PROVIDER` |
 | Scheduler | HTTP endpoint `/api/cron/[job]` + `CRON_SECRET` | Vercel Cron (`vercel.json`), Cloud Scheduler | platform config |
@@ -199,4 +219,5 @@ Adding a vendor = add a new implementation file + a value for the selector env v
 [ADR-0012](../adr/0012-restricted-entry-visibility.md): resolve entry visibility in server request context,
 defaulting to authorized entries; scope every consumer, not just the dashboard.
 [ADR-0015](../adr/0015-vercel-first-hosting.md): Vercel first, shared Supabase project.
+[ADR-0016](../adr/0016-embedded-test-database.md): tests run on a throwaway embedded Postgres.
 See [docs/adr/README.md](../adr/README.md).

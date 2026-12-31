@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ActionConfirmDialog } from "@/components/shared/action-confirm-dialog";
 import { createDataTableColumnHelper, DataTable, type DataTableRowAction } from "@/components/shared/data-table";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -11,12 +10,12 @@ import type { ActionResult } from "@/core/errors";
 import type { OrgRole } from "@/core/tenancy/types";
 import type { MemberListItem } from "../types";
 import type { MemberStatusInput } from "../validators";
-import { FormError } from "@/components/shared/form/form-fields";
 import { ROLE_LABELS, type MemberStoreOption } from "./member-access-fields";
 import {
   AddMemberDialog,
   EditMemberDialog,
   SetPasswordDialog,
+  type MemberAdded,
   type MemberCreateValues,
   type MemberPasswordValues,
   type MemberUpdateValues,
@@ -28,7 +27,7 @@ export type MembersManagerProps = {
   stores: MemberStoreOption[];
   /** The reader's organization role; null for the super admin. */
   actorRole: OrgRole | null;
-  onCreate: (values: MemberCreateValues) => Promise<ActionResult<{ existingAccount: boolean }>>;
+  onCreate: (values: MemberCreateValues) => Promise<ActionResult<MemberAdded>>;
   onUpdate: (values: MemberUpdateValues) => Promise<ActionResult<unknown>>;
   onSetStatus: (values: MemberStatusInput) => Promise<ActionResult<unknown>>;
   onSetPassword: (values: MemberPasswordValues) => Promise<ActionResult<unknown>>;
@@ -79,12 +78,7 @@ export function MembersManager({
   onSetPassword,
 }: MembersManagerProps) {
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
-  const [statusError, setStatusError] = useState<string | null>(null);
-
-  const close = () => {
-    setDialog(null);
-    setStatusError(null);
-  };
+  const close = () => setDialog(null);
 
   // Active stores, plus inactive ones the member already has, so saving does not silently drop them.
   const storeOptions = (member?: MemberListItem) =>
@@ -108,22 +102,6 @@ export function MembersManager({
 
   const statusTarget = dialog?.type === "status" ? dialog.member : null;
   const disabling = statusTarget?.status === "active";
-
-  const confirmStatus = async () => {
-    if (!statusTarget) return true;
-    setStatusError(null);
-    const result = await onSetStatus({
-      membershipId: statusTarget.membershipId,
-      status: disabling ? "disabled" : "active",
-    });
-    if (!result.ok) {
-      setStatusError(result.error.message);
-      toast.error(result.error.message);
-      return false;
-    }
-    toast.success(disabling ? "User disabled." : "User reactivated.");
-    return true;
-  };
 
   const addButton = <Button onClick={() => setDialog({ type: "add" })}>Add user</Button>;
 
@@ -156,21 +134,23 @@ export function MembersManager({
         <SetPasswordDialog member={dialog.member} onSetPassword={onSetPassword} onClose={close} />
       ) : null}
 
-      <ConfirmDialog
-        open={statusTarget !== null}
-        onOpenChange={(open) => !open && close()}
-        title={`${disabling ? "Disable" : "Reactivate"} ${statusTarget?.name ?? "user"}?`}
-        description={
-          disabling
-            ? `They lose access to this organization until reactivated.${statusTarget?.isSelf ? " This is your own membership." : ""}`
-            : "They get their earlier role and store access back and count against your user limit."
-        }
-        confirmLabel={disabling ? "Disable" : "Reactivate"}
-        destructive={disabling}
-        onConfirm={confirmStatus}
-      >
-        <FormError message={statusError} />
-      </ConfirmDialog>
+      {statusTarget ? (
+        <ActionConfirmDialog
+          title={`${disabling ? "Disable" : "Reactivate"} ${statusTarget.name}?`}
+          description={
+            disabling
+              ? `They lose access to this organization until reactivated.${statusTarget.isSelf ? " This is your own membership." : ""}`
+              : "They get their earlier role and store access back and count against your user limit."
+          }
+          confirmLabel={disabling ? "Disable" : "Reactivate"}
+          destructive={disabling}
+          action={() =>
+            onSetStatus({ membershipId: statusTarget.membershipId, status: disabling ? "disabled" : "active" })
+          }
+          successMessage={disabling ? "User disabled." : "User reactivated."}
+          onClose={close}
+        />
+      ) : null}
     </>
   );
 }

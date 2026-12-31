@@ -4,7 +4,7 @@ A multi-tenant retail inventory and ledger platform for small stores (paint, har
 Excel ledgers with structured purchases (stock inward), sales (GST invoices plus a daily summary), stock tracking,
 supplier and customer accounts, cash closing, and dashboards.
 
-- **Status:** foundation (P00) built; database checks pending, not deployed. Follows [docs/plan/development-plan.md](docs/plan/development-plan.md).
+- **Status:** foundation (P00) done; auth, tenancy and app shell (P01) in review. Not deployed. Follows [docs/plan/development-plan.md](docs/plan/development-plan.md).
   Progress is tracked in [docs/plan/STATUS.md](docs/plan/STATUS.md).
 - **Stack:** Next.js (App Router) · TypeScript · Drizzle ORM · PostgreSQL (Supabase-hosted, vendor-neutral) · Better Auth ·
   shadcn/ui · Vercel. The app is also plain-Node and Docker-ready.

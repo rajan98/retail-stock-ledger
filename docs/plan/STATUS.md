@@ -8,7 +8,7 @@
 | Phase | Status | Branch / lane | Last updated | Notes |
 |---|---|---|---|---|
 | P00 Foundation | done | `phase/P00-foundation` | 2026-12-31 | Database verified. Owner ran `revoke create on schema public from public` |
-| P01 Auth, tenancy, shell | in progress | `phase/P01-auth-tenancy` | 2026-12-31 | |
+| P01 Auth, tenancy, shell | in review | `phase/P01-auth-tenancy` | 2026-12-31 | All tasks built; review findings fixed. 273 unit, component and integration tests and 4 E2E journeys pass; typecheck, lint, build pass |
 | P02 Catalog | not started | | | |
 | P03 Inventory core | not started | | | |
 | P04 Parties and ledger | not started | | | |
@@ -21,11 +21,14 @@
 | P11 Hardening and go-live | not started | | | |
 
 ## Current task
-**P01**: contract step (P01-T02 schemas and authorization plumbing), then T01 + T03 in parallel, then T04–T06.
+**P01 review** on branch `phase/P01-auth-tenancy` (`rsl-reviewer`, then PR to `main`). Next: **P02 Catalog**, after the
+review. P02 starts from the [P01 handoff notes](phases/phase-01-auth-tenancy-shell.md#handoff-notes).
 
 ## Prerequisites (owner actions)
-Done on 2026-12-31: bootstrap SQL, `.env.local`, `revoke create on schema public from public`. For P01: set
-`ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env.local` (or type them when `pnpm rsl:create-super-admin` asks).
+Done on 2026-12-31: bootstrap SQL, `.env.local`, `revoke create on schema public from public`. To try P01 locally:
+1. `pnpm db:migrate` (applies migrations `0002`–`0006`).
+2. Set `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `.env.local`, or type them when asked.
+3. `pnpm rsl:create-super-admin`, then `pnpm dev`, and sign in at `/login`.
 
 ## Open questions (ask the user; move to "Decisions" when answered)
 1. Final production domain name. Does not block work: `NEXT_PUBLIC_SITE_URL` is configuration.
@@ -41,7 +44,13 @@ Done on 2026-12-31: bootstrap SQL, `.env.local`, `revoke create on schema public
 | 2026-12-31 | Vercel first; Cloudflare removed. RSL shares the e-commerce Supabase database, with no separate test database for now. CI runs only manually | [ADR-0015](../adr/0015-vercel-first-hosting.md) |
 | 2026-12-31 | ~~Dev/test database is a separate Supabase project~~ (replaced by ADR-0015) | [10-deployment §1](../spec/10-deployment-and-environments.md#1-environments) |
 | 2026-12-31 | Use parallel subagents inside a phase, with serial contract and integration steps | [ADR-0014](../adr/0014-subagents-within-phases.md) |
-| 2026-12-31 | One real ledger; optional owner PIN for Internal and Consolidated. Store-specific UI presets. Planned P01-T06 onward. | [Spec 11](../spec/11-restricted-access-and-store-profiles.md) |
+| 2026-12-31 | One real ledger; optional owner PIN for Internal and Consolidated. Store-specific UI presets. Built in P01-T06. | [Spec 11](../spec/11-restricted-access-and-store-profiles.md) |
+| 2026-12-31 | Tests run on a throwaway embedded Postgres, not the shared database | [ADR-0016](../adr/0016-embedded-test-database.md) |
+| 2026-12-31 | An existing account is added to another organization only by the super admin, with a new password. Promotion to super admin sets a new password. Nobody sets their own password on admin screens | [ADR-0013](../adr/0013-admin-provisioned-accounts.md) |
+| 2026-12-31 | Document prefix unique per organization (distinct GST invoice numbers). Unregistered stores keep no GSTIN but may set a state. Org slug cannot change. Reserved store codes `settings`, `overview`, `new`; reserved slugs `no-access`, `new` | [Spec 05 §2.3](../spec/05-auth-tenancy-rbac.md#23-identifiers-and-store-rules) |
+| 2026-12-31 | A member without "all stores" needs at least one store. Org admins cannot set the platform admin's password. The "only membership" password rule counts disabled memberships | [Spec 05 §1.1](../spec/05-auth-tenancy-rbac.md#11-account-management) |
+| 2026-12-31 | PIN: 6 digits, no repeated or straight runs. One unlock grant per browser session, 10 minutes; switching store locks | [Spec 11 §2](../spec/11-restricted-access-and-store-profiles.md#2-enforcement-and-lifecycle) |
+| 2026-12-31 | Store profile overrides are `{ columns, fieldLabels, dashboardCards }` | [Spec 11 §4](../spec/11-restricted-access-and-store-profiles.md#4-store-profiles) |
 | 2026-12-31 | Sales: both bill-wise invoices and daily summary | [modules/sales-and-invoicing.md](../spec/modules/sales-and-invoicing.md) |
 | 2026-12-31 | Customer credit (khata) enabled. Walk-in ("flying") customer by default | [modules/parties-and-ledger.md](../spec/modules/parties-and-ledger.md) |
 | 2026-12-31 | GST tax invoices (A4 + thermal) with WhatsApp share link | [modules/sales-and-invoicing.md](../spec/modules/sales-and-invoicing.md) |
@@ -51,12 +60,22 @@ Done on 2026-12-31: bootstrap SQL, `.env.local`, `revoke create on schema public
 
 ## Known gaps / tech debt
 - CI has not run yet (manual, available once the workflow is on `main`). Nothing is deployed.
-- **Shared database:** integration tests `TRUNCATE` `rsl` tables in the shared project (`RSL_ALLOW_SHARED_TEST_DB=true`).
-  Before real RSL data exists, remove the flag and use a separate test database ([ADR-0015](../adr/0015-vercel-first-hosting.md)).
 - The isolation test covers table privileges in `public`, not functions. Checked 2026-12-31: the e-commerce app has no
   `SECURITY DEFINER` functions. Re-check if it adds any.
-- CI runs only manually, has no E2E step yet (first journeys arrive in P01). There are no deploy workflows or cron jobs.
+- CI runs only manually and has no E2E step. There are no deploy workflows or cron jobs.
 - `/api/health` is public and does not use `defineRoute()`.
-- TanStack Table is v9: check its API when building `DataTable` (P01).
+- No nav entries for later modules yet; mobile navigation is minimal (Dashboard, Overview, More).
+- TopBar quick actions (New Sale, Purchase) are deferred until their pages exist.
+- `jsdom` is held at 27 (Node 22.14). `DataTable` uses TanStack Table v9.
+- E2E covers journeys 1–2 and switching between two organizations. `DataTable` sorting and paging are not tested in the UI.
+- The 30-day session cookie is only extended by server actions, not by page views: someone who only browses must sign in
+  again 30 days after the cookie was last set.
+- An admin who set a member's password still knows it if an owner later promotes that member to owner. The member should
+  change their password first ([ADR-0013](../adr/0013-admin-provisioned-accounts.md)).
+- Opening the overview or settings by a full page load does not revoke a store's unlock grant (it never applies there;
+  [Spec 11 §6](../spec/11-restricted-access-and-store-profiles.md#6-p01-status-and-deviations)).
+- Implicit unlock revocations (password, membership, entitlement changes) are not audited separately.
+- Before a non-Vercel deployment, fix `x-forwarded-for` trust ([09-security.md](../spec/09-security.md)).
 - No self-service password reset or invitations until email is added (backlog).
-- An admin who sets an owner's password knows it and could enrol that owner's first PIN. Owners should change their password, then set the PIN ([ADR-0013](../adr/0013-admin-provisioned-accounts.md)).
+- Whoever sets an owner's password (the super admin) knows it and could enrol that owner's first PIN. Owners should change
+  their password, then set the PIN ([ADR-0013](../adr/0013-admin-provisioned-accounts.md)).

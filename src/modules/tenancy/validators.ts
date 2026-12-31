@@ -210,7 +210,13 @@ function checkGst(store: GstFields, ctx: z.RefinementCtx): void {
   }
 }
 
-/** Unregistered stores keep no GSTIN; registered stores take the state from it. */
+/** The state a store form keeps when it becomes unregistered and its GSTIN is dropped: a mismatching one goes. */
+export function stateWithoutGstin(gstin: string | null | undefined, stateCode: string | null | undefined): string {
+  const prefix = gstin?.slice(0, 2) ?? "";
+  return prefix in GST_STATES && prefix !== stateCode ? "" : (stateCode ?? "");
+}
+
+/** Unregistered stores keep no GSTIN (the state stays); registered stores take a blank state from the GSTIN. */
 function normalizeGst<T extends GstFields>(store: T): T {
   if (store.gstRegistrationType === "unregistered") return { ...store, gstin: null };
   return { ...store, stateCode: store.stateCode ?? store.gstin?.slice(0, 2) ?? null };
@@ -230,7 +236,7 @@ export type StoreActiveInput = z.output<typeof storeActiveSchema>;
 
 // ── Members ──────────────────────────────────────────────────────────────────
 
-/** Required only when the email has no account yet; ignored for existing accounts. */
+/** Needed for a new account and, when the super admin adds one, for an existing account. The service enforces it. */
 const newAccountPassword = z
   .string()
   .optional()

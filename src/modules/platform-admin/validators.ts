@@ -17,7 +17,12 @@ export type UserStatusInput = z.output<typeof userStatusSchema>;
 export const userPasswordSchema = z.object({ userId: z.uuid(), password: passwordSchema });
 export type UserPasswordInput = z.output<typeof userPasswordSchema>;
 
-export const superAdminSchema = z.object({ userId: z.uuid(), superAdmin: z.boolean() });
+/** Promotion needs a new password; demotion needs none. */
+export const superAdminSchema = z
+  .object({ userId: z.uuid(), superAdmin: z.boolean(), password: passwordSchema.optional() })
+  .superRefine(({ superAdmin, password }, ctx) => {
+    if (superAdmin && !password) ctx.addIssue({ code: "custom", path: ["password"], message: "Enter a new password" });
+  });
 export type SuperAdminInput = z.output<typeof superAdminSchema>;
 
 export const clearOwnerPinSchema = z.object({ orgId: z.uuid(), userId: z.uuid() });

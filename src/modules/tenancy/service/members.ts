@@ -1,6 +1,6 @@
 // Accounts and memberships (spec 05 §1.1, §3; ADR-0013). Passwords are never logged or audited.
 import "server-only";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { recordAudit } from "@/core/audit";
 import { getAuth } from "@/core/auth/provider";
 import { users } from "@/core/auth/schema";
@@ -17,6 +17,7 @@ import {
   type MemberStatusInput,
   type MemberUpdateInput,
 } from "../validators";
+import { assertAnotherOwner } from "./owners";
 import { assertStoresInOrg, assertWithinLimit, lockOrganization, onUniqueViolation } from "./shared";
 
 type Access = { role: OrgRole; allStores: boolean; storeIds: string[] };
@@ -24,8 +25,10 @@ type Access = { role: OrgRole; allStores: boolean; storeIds: string[] };
 export type MemberCreated = {
   membershipId: string;
   userId: string;
-  /** The email already had an account: only the membership was added; name and password are unchanged. */
+  /** The email already had an account, which was added to the organization. Its name is unchanged. */
   existingAccount: boolean;
+  /** That account got a new password and was signed out everywhere (false for a new or one's own account). */
+  passwordReplaced: boolean;
 };
 
 function assertOwnerRule(actor: TenancyActor, touchesOwner: boolean): void {
@@ -71,23 +74,30 @@ async function loadMember(tx: Tx, actor: TenancyActor, membershipId: string) {
   return row;
 }
 
-/** An organization always keeps at least one active owner whose account is not disabled. */
-async function assertAnotherOwner(tx: Tx, actor: TenancyActor, membershipId: string): Promise<void> {
-  const [other] = await tx
-    .select({ id: memberships.id })
-    .from(memberships)
-    .innerJoin(users, eq(users.id, memberships.userId))
-    .where(
-      and(
-        scopeOrg(memberships, actor),
-        ne(memberships.id, membershipId),
-        eq(memberships.role, "owner"),
-        eq(memberships.status, "active"),
-        eq(users.status, "active"),
-      ),
-    )
-    .limit(1);
-  if (!other) throw new AppError("INVALID_STATE", "The organization needs at least one active owner.");
+/**
+ * Guards adding an existing account to another organization (ADR-0013). Someone may still know its password, so
+ * only the super admin may do it, with a new password. Returns that password, or null for the actor's own account.
+ */
+async function passwordForExistingAccount(
+  tx: Tx,
+  actor: TenancyActor,
+  userId: string,
+  password: string | undefined,
+): Promise<string | null> {
+  // Locked, so the account cannot be disabled before this commits.
+  const [account] = await tx.select({ status: users.status }).from(users).where(eq(users.id, userId)).for("update");
+  if (account?.status !== "active") {
+    throw new AppError("INVALID_STATE", "This account is disabled. The platform administrator must enable it first.");
+  }
+  if (actor.platformRole !== "super_admin") {
+    throw new AppError("FORBIDDEN", "This email already has an account. Ask the platform administrator to add it.");
+  }
+  // One's own password is only changed on the Account page.
+  if (userId === actor.userId) return null;
+  if (!password) {
+    throw new AppError("VALIDATION", "This email already has an account. Enter a new password for it.");
+  }
+  return password;
 }
 
 /** Adds a member inside `tx`, which must already hold the organization lock. Used by `createOrganization` too. */
@@ -112,12 +122,15 @@ export async function addMember(tx: Tx, actor: TenancyActor, input: MemberCreate
       );
     }
   }
+  const newPassword = existing ? await passwordForExistingAccount(tx, actor, existing.id, input.password) : null;
   await assertWithinLimit(tx, actor.orgId, "users.max");
 
   let userId = existing?.id;
   if (!userId) {
     if (!input.password) throw new AppError("VALIDATION", "Enter a password for the new account.");
     ({ id: userId } = await getAuth().createUser(tx, { name: input.name, email, password: input.password }));
+  } else if (newPassword) {
+    await getAuth().setPassword(tx, userId, newPassword);
   }
 
   const [created] = await tx
@@ -149,10 +162,23 @@ export async function addMember(tx: Tx, actor: TenancyActor, input: MemberCreate
       existingAccount: Boolean(existing),
     },
   });
-  return { membershipId, userId, existingAccount: Boolean(existing) };
+  if (newPassword) {
+    await recordAudit(tx, actor, {
+      action: "member.set_password",
+      entityType: "user",
+      entityId: userId,
+      orgId: actor.orgId,
+      storeId: null,
+      summary: `Set a new password for ${email} when adding the existing account`,
+    });
+  }
+  return { membershipId, userId, existingAccount: Boolean(existing), passwordReplaced: Boolean(newPassword) };
 }
 
-/** Creates an account with a password, or adds an existing email to the organization. Counts against `users.max`. */
+/**
+ * Creates an account with a password and adds it to the organization; the super admin may also add an existing
+ * account, with a new password. Counts against `users.max`.
+ */
 export async function createMember(actor: TenancyActor, input: MemberCreateInput): Promise<MemberCreated> {
   assertCan(actor, "org.users.manage");
   return onUniqueViolation({ rsl_uq_users_email: "A user with this email was just created. Try again." }, () =>
@@ -173,7 +199,7 @@ export async function updateMember(actor: TenancyActor, input: MemberUpdateInput
     assertAccessRules(input);
     await assertStoresInOrg(tx, actor.orgId, input.storeIds);
     if (member.role === "owner" && input.role !== "owner" && member.status === "active") {
-      await assertAnotherOwner(tx, actor, member.id);
+      await assertAnotherOwner(tx, actor.orgId, member.id);
     }
 
     const before = { role: member.role, allStores: member.allStores, storeIds: await readStoreIds(tx, member.id) };
@@ -205,7 +231,7 @@ export async function setMemberStatus(actor: TenancyActor, input: MemberStatusIn
     assertOwnerRule(actor, member.role === "owner");
     if (member.status === input.status) return;
     if (input.status === "active") await assertWithinLimit(tx, actor.orgId, "users.max");
-    else if (member.role === "owner") await assertAnotherOwner(tx, actor, member.id);
+    else if (member.role === "owner") await assertAnotherOwner(tx, actor.orgId, member.id);
 
     await tx
       .update(memberships)

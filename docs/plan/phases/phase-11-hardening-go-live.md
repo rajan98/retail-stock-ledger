@@ -20,8 +20,8 @@ steps of spec 10 §4 (no automated deploy workflow), `/api/health` monitoring, a
 rotate secrets, onboard client, incident checklist).
 
 ### P11-T04 UAT and go-live (first client)
-Before any real data: create a separate test database and remove `RSL_ALLOW_SHARED_TEST_DB`
-([ADR-0015](../../adr/0015-vercel-first-hosting.md)). Onboard the first org with the `rsl-client-data-import` skill. Physical count → opening stock. Supplier-confirmed opening balances.
+Before any real data: make sure no `*_TEST` URL points at the production database and `RSL_ALLOW_SHARED_TEST_DB` is unset
+([ADR-0016](../../adr/0016-embedded-test-database.md)). Onboard the first org with the `rsl-client-data-import` skill. Physical count → opening stock. Supplier-confirmed opening balances.
 Two weeks of parallel run with Excel. Fix the issues found. Production go-live. Cut release `1.0.0` in CHANGELOG.
 
 ## Acceptance criteria

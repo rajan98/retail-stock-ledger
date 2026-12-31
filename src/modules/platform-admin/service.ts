@@ -1,14 +1,13 @@
 // Rules for platform-wide user accounts (spec modules/platform-admin §2). Organizations are managed by the
 // tenancy module. Passwords are never logged or audited.
 import "server-only";
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { recordAudit } from "@/core/audit";
 import { getAuth } from "@/core/auth/provider";
 import { users } from "@/core/auth/schema";
 import { withTransaction, type Tx } from "@/core/db";
 import { AppError } from "@/core/errors";
-import { memberships, organizations } from "@/core/tenancy/schema";
-import { assertSuperAdmin, type PlatformActor } from "@/modules/tenancy";
+import { assertAccountNotOnlyOwner, assertSuperAdmin, type PlatformActor } from "@/modules/tenancy";
 import type { SuperAdminInput, UserPasswordInput, UserStatusInput } from "./validators";
 
 /**
@@ -40,36 +39,6 @@ async function assertAnotherSuperAdmin(tx: Tx, userId: string): Promise<void> {
   if (!other) throw new AppError("INVALID_STATE", "At least one active super admin must remain.");
 }
 
-/** An organization always keeps an active owner with an enabled account (spec 05 §3). */
-async function assertNoOrgLosesItsOwner(tx: Tx, userId: string): Promise<void> {
-  const activeOwner = and(eq(memberships.role, "owner"), eq(memberships.status, "active"));
-  const owned = await tx
-    .select({ orgId: memberships.orgId })
-    .from(memberships)
-    .where(and(eq(memberships.userId, userId), activeOwner));
-  if (owned.length === 0) return;
-  const orgIds = owned.map((o) => o.orgId);
-  // The same organization locks as the member services, so two owners cannot be removed at once.
-  const orgs = await tx
-    .select({ id: organizations.id, name: organizations.name })
-    .from(organizations)
-    .where(inArray(organizations.id, orgIds))
-    .orderBy(asc(organizations.id))
-    .for("update");
-  const covered = await tx
-    .select({ orgId: memberships.orgId })
-    .from(memberships)
-    .innerJoin(users, eq(users.id, memberships.userId))
-    .where(
-      and(inArray(memberships.orgId, orgIds), ne(memberships.userId, userId), activeOwner, eq(users.status, "active")),
-    );
-  const orphaned = orgs.filter((org) => !covered.some((c) => c.orgId === org.id));
-  if (orphaned.length > 0) {
-    const names = orphaned.map((o) => o.name).join(", ");
-    throw new AppError("INVALID_STATE", `This is the only active owner of ${names}. Add another owner first.`);
-  }
-}
-
 /** Disables (signing the user out everywhere) or enables an account, across all organizations. */
 export async function setUserStatus(actor: PlatformActor, input: UserStatusInput): Promise<void> {
   assertSuperAdmin(actor);
@@ -82,7 +51,7 @@ export async function setUserStatus(actor: PlatformActor, input: UserStatusInput
     if (user.status === input.status) return;
     if (disabling) {
       if (user.platformRole === "super_admin") await assertAnotherSuperAdmin(tx, user.id);
-      await assertNoOrgLosesItsOwner(tx, user.id);
+      await assertAccountNotOnlyOwner(tx, user.id);
     }
     await tx.update(users).set({ status: input.status, updatedBy: actor.userId }).where(eq(users.id, user.id));
     if (disabling) await getAuth().revokeSessions(tx, user.id);
@@ -120,7 +89,10 @@ export async function setUserPassword(actor: PlatformActor, input: UserPasswordI
   });
 }
 
-/** Promotes to or demotes from platform super admin. Nobody can demote themselves. */
+/**
+ * Promotes to or demotes from platform super admin. Promotion sets a new password and signs the user out
+ * everywhere, because someone else may know the current one (ADR-0013). Nobody can demote themselves.
+ */
 export async function setSuperAdmin(actor: PlatformActor, input: SuperAdminInput): Promise<void> {
   assertSuperAdmin(actor);
   if (!input.superAdmin && input.userId === actor.userId) {
@@ -132,13 +104,19 @@ export async function setSuperAdmin(actor: PlatformActor, input: SuperAdminInput
     if (user.platformRole === platformRole) return;
     if (!input.superAdmin) await assertAnotherSuperAdmin(tx, user.id);
     await tx.update(users).set({ platformRole, updatedBy: actor.userId }).where(eq(users.id, user.id));
+    if (input.superAdmin) {
+      if (!input.password) throw new AppError("VALIDATION", "Enter a new password for the new super admin.");
+      await getAuth().setPassword(tx, user.id, input.password);
+    }
     await recordAudit(tx, actor, {
       action: input.superAdmin ? "user.promote_super_admin" : "user.demote_super_admin",
       entityType: "user",
       entityId: user.id,
       orgId: null,
       storeId: null,
-      summary: input.superAdmin ? `Made ${user.email} a super admin` : `Removed ${user.email} as super admin`,
+      summary: input.superAdmin
+        ? `Made ${user.email} a super admin and set a new password`
+        : `Removed ${user.email} as super admin`,
       before: { platformRole: user.platformRole },
       after: { platformRole },
     });

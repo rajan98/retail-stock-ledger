@@ -81,7 +81,7 @@ describe("platform access", () => {
     const attempts = [
       () => setUserStatusAction({ userId: managerId, status: "disabled" }),
       () => setUserPasswordAction({ userId: managerId, password: NEW_PASSWORD }),
-      () => setSuperAdminAction({ userId: org.owner.userId, superAdmin: true }),
+      () => setSuperAdminAction({ userId: org.owner.userId, superAdmin: true, password: NEW_PASSWORD }),
       () => clearOwnerPinAction({ orgId: org.orgId, userId: org.owner.userId }),
       () => updateEntitlementsForOrgAction(org.orgId, { entitlements: [{ key: "stores.max", value: 99 }] }),
       () => updateOrganizationForOrgAction(org.orgId, { name: "Hijacked" }),
@@ -133,10 +133,36 @@ describe("own account and the last super admin", () => {
     await setUserStatus(admin, { userId: second.userId, status: "active" });
     await setSuperAdmin(second, demote);
     expect((await userRow(admin.userId)).platformRole).toBeNull();
-    await setSuperAdmin(second, { userId: admin.userId, superAdmin: true });
+    await setSuperAdmin(second, { userId: admin.userId, superAdmin: true, password: PASSWORD });
     await setSuperAdmin(admin, { userId: second.userId, superAdmin: false });
     expect((await userRow(second.userId)).platformRole).toBeNull();
     expect(await auditOf(second.userId, "user.demote_super_admin")).toHaveLength(1);
+  });
+});
+
+describe("super admin promotion", () => {
+  it("needs a new password, which signs the user out; demotion needs none", async () => {
+    const { userId } = await createMember(org.ctx, memberInput("promoted@example.com", "viewer"));
+    await addSession(userId);
+    await expect(setSuperAdmin(admin, { userId, superAdmin: true })).rejects.toMatchObject({ code: "VALIDATION" });
+    signInAs(admin.userId, true);
+    const missing = await setSuperAdminAction({ userId, superAdmin: true });
+    expect(!missing.ok && Object.keys(missing.error.fieldErrors ?? {})).toEqual(["password"]);
+    expect(await userRow(userId)).toMatchObject({ platformRole: null });
+    expect(await sessionsOf(userId)).toBe(1);
+
+    expect(await setSuperAdminAction({ userId, superAdmin: true, password: NEW_PASSWORD })).toMatchObject({ ok: true });
+    expect((await userRow(userId)).platformRole).toBe("super_admin");
+    expect(await sessionsOf(userId)).toBe(0);
+    expect(await getAuth().verifyPassword(userId, NEW_PASSWORD)).toBe(true);
+    const rows = await auditOf(userId, "user.promote_super_admin");
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toContain(NEW_PASSWORD);
+
+    await addSession(userId);
+    expect(await setSuperAdminAction({ userId, superAdmin: false })).toMatchObject({ ok: true });
+    expect((await userRow(userId)).platformRole).toBeNull();
+    expect(await sessionsOf(userId)).toBe(1);
   });
 });
 

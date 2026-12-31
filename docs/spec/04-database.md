@@ -103,8 +103,9 @@ Drizzle returns `numeric` as **string**. Convert with `D()` from `core/money` an
 
 ## 4. Standard columns
 
-**Entry visibility:** [Spec 11 §5](11-restricted-access-and-store-profiles.md#5-persistence-and-code-map-planned)
-defines the exact `entry_visibility` column, tables, propagation and indexes. Include it when each table first ships.
+**Entry visibility:** [Spec 11 §5](11-restricted-access-and-store-profiles.md#5-persistence-and-code-map)
+defines the exact `entry_visibility` column, tables, propagation and indexes. Include it when each table first ships
+(helpers `entryVisibility()`, `entryVisibilityCheck()`).
 
 - `id uuid primary key`
 - `org_id uuid not null references rsl_organizations` on every org-owned table
@@ -128,22 +129,29 @@ Legend: **PK** primary key · **FK** foreign key · **U** unique · `std` = stan
 
 ### 5.1 Identity, tenancy, platform (module `tenancy`, `core/auth`, `core/audit`)
 
-P01 also owns `rsl_owner_pins` and `rsl_ledger_unlocks` per [Spec 11 §5](11-restricted-access-and-store-profiles.md#5-persistence-and-code-map-planned).
-Use the existing `updated_at` trigger on PIN rows. Store profiles use `rsl_settings`, not separate catalogs.
+P01 also owns `rsl_owner_pins` and `rsl_ledger_unlocks` per [Spec 11 §5](11-restricted-access-and-store-profiles.md#5-persistence-and-code-map).
+Store profiles use `rsl_settings`, not separate catalogs.
+
+Table definitions: `rsl_users`, `rsl_auth_*`, `rsl_owner_pins`, `rsl_ledger_unlocks` in `src/core/auth/schema.ts`;
+organizations, stores, memberships in `src/core/tenancy/schema.ts`; `src/core/{entitlements,settings,audit}/schema.ts`
+for the rest. `created_by`/`updated_by` (and the org/store keys of PIN and unlock rows) get foreign keys in migration `0003`.
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `rsl_users` | id, name, email (U lower), email_verified bool, image, platform_role (`super_admin`\|null), status (`active`\|`disabled`), last_login_at, std | Better Auth "user" model (camelCase TS keys mapped to snake_case columns) |
-| `rsl_auth_sessions` | id, user_id FK, token (U), expires_at, ip_address, user_agent, created_at, updated_at | Better Auth "session" |
-| `rsl_auth_accounts` | id, user_id FK, account_id, provider_id, password (hash), access_token, refresh_token, id_token, access_token_expires_at, refresh_token_expires_at, scope, created_at, updated_at | Better Auth "account" |
-| `rsl_auth_verifications` | id, identifier, value, expires_at, created_at, updated_at | Better Auth "verification" (reset and verification tokens) |
-| `rsl_organizations` | id, name, slug (U), legal_name, gstin, phone, email, address, status (`trial`\|`active`\|`suspended`), trial_ends_at, notes, std | Tenant root |
+| `rsl_users` | id, name, email (U, CK lowercase), email_verified bool, image, platform_role (`super_admin`\|null), status (`active`\|`disabled`), last_login_at, std | Better Auth "user" model (camelCase TS keys mapped to snake_case columns) |
+| `rsl_auth_sessions` | id, user_id FK (cascade), token (U), expires_at, ip_address, user_agent, created_at, updated_at | Better Auth "session" |
+| `rsl_auth_accounts` | id, user_id FK (cascade), account_id, provider_id, password (scrypt hash), access_token, refresh_token, id_token, access_token_expires_at, refresh_token_expires_at, scope, created_at, updated_at · U(provider_id,account_id) | Better Auth "account" |
+| `rsl_auth_verifications` | id, identifier, value, expires_at, created_at, updated_at | Better Auth "verification" (unused while there is no email) |
+| `rsl_auth_rate_limits` | id, key (U), count int, last_request bigint (ms, start of the window) | Fixed-window counters for `consumeRateLimit` (sign-in, password change, PIN) and Better Auth's HTTP limiter. No `updated_at` |
+| `rsl_owner_pins` | id, org_id FK, user_id FK, pin_hash, updated_at · U(org_id,user_id) | PIN throttling uses `rsl_auth_rate_limits` |
+| `rsl_ledger_unlocks` | id, org_id FK, user_id FK, session_id FK (cascade), store_id FK null (overview), purpose (`views`\|`complete_export`\|`day_reconciliation`), view (`internal`\|`consolidated`, default `internal`), created_at, expires_at, revoked_at | 10-minute grant ([Spec 11 §2](11-restricted-access-and-store-profiles.md#2-enforcement-and-lifecycle)) |
+| `rsl_organizations` | id, name, slug (U), legal_name, gstin, phone, email, address, status (`trial`\|`active`\|`suspended`), trial_ends_at, notes, std | Tenant root. `notes` are platform-only |
 | `rsl_org_entitlements` | id, org_id FK, key, bool_value, int_value, updated_by, updated_at · U(org_id,key) | Keys defined in `core/entitlements/registry.ts` |
-| `rsl_stores` | id, org_id FK, code (U per org, URL-safe), name, legal_name, gstin, gst_registration_type (`regular`\|`composition`\|`unregistered`), state_code, address_line1/2, city, pincode, phone, email, timezone (default `Asia/Kolkata`), doc_prefix, invoice_footer, bank_details, upi_id, logo_media_id, is_active, std | |
+| `rsl_stores` | id, org_id FK, code (URL-safe), name, legal_name, gstin, gst_registration_type (`regular`\|`composition`\|`unregistered`), state_code, address_line1/2, city, pincode, phone, email, timezone (default `Asia/Kolkata`), doc_prefix, invoice_footer, bank_details, upi_id, logo_media_id, is_active, std · U(org_id,code) · U(org_id,doc_prefix) · CK gstin required unless `unregistered` | |
 | `rsl_memberships` | id, org_id FK, user_id FK, role (`owner`\|`admin`\|`manager`\|`cashier`\|`viewer`), all_stores bool, status (`active`\|`disabled`), std · U(org_id,user_id) · CK `role <> 'cashier' or all_stores = false` | |
-| `rsl_membership_stores` | membership_id FK, store_id FK · PK(both) | Used when `all_stores=false` |
-| `rsl_settings` | id, org_id FK, store_id FK null, key, value jsonb, updated_by, updated_at · U(org_id, store_id, key) | Keys/types in `core/settings/registry.ts` |
-| `rsl_audit_logs` | id, org_id null, store_id null, actor_user_id, action, entity_type, entity_id, summary, before jsonb, after jsonb, request_id, ip, user_agent, created_at | **Append-only** |
+| `rsl_membership_stores` | membership_id FK (cascade), store_id FK · PK(both) | Used when `all_stores=false` |
+| `rsl_settings` | id, org_id FK, store_id FK null, key, value jsonb, updated_by, updated_at · U NULLS NOT DISTINCT(org_id, store_id, key) | Keys/types in `core/settings/registry.ts` |
+| `rsl_audit_logs` | id, org_id null, store_id null, actor_user_id null, action, entity_type, entity_id, summary, before jsonb, after jsonb, request_id, ip, user_agent, entry_visibility (`authorized`\|`internal`), created_at · index (org_id,created_at), (entity_type,entity_id) | **Append-only.** No foreign keys, so history survives |
 
 ### 5.2 Catalog (module `catalog`), org-level
 
@@ -267,6 +275,16 @@ begin raise exception 'RSL: % on % is not allowed (append-only ledger)', tg_op, 
 - Migrations are forward-only. A mistake is fixed with a new migration.
 - Destructive changes (drop or rename a column) need a two-step migration across releases plus a change record.
 - Full procedure: [rsl-db-migration skill](../../.github/skills/rsl-db-migration/SKILL.md).
+
+| Migration | Content |
+|---|---|
+| `0000_rsl_core_functions` | `rsl_fn_set_updated_at`, `rsl_fn_forbid_update_delete` |
+| `0001_rsl_schema_baseline` | No-op |
+| `0002_rsl_identity_tenancy` | P01 identity, tenancy, entitlement, setting, audit, PIN, unlock and rate-limit tables |
+| `0003_rsl_identity_tenancy_triggers` | `updated_at` triggers, audit append-only trigger, late foreign keys (custom SQL) |
+| `0004_rsl_store_doc_prefix_unique` | U(org_id, doc_prefix) on `rsl_stores` |
+| `0005_rsl_ledger_unlock_view` | `rsl_ledger_unlocks.view` |
+| `0006_rsl_owner_pins_drop_unused` | Drops three never-used counter columns of `rsl_owner_pins` |
 
 ## 9. Seeds
 

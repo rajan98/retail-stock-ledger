@@ -8,6 +8,7 @@ import { getAuth } from "@/core/auth/provider";
 import { resetRateLimit } from "@/core/auth/rate-limit";
 import { consumePasswordAttempt, signIn } from "@/core/auth/sign-in";
 import { changePasswordSchema, type SignInInput } from "@/core/auth/validators";
+import { getUserContext } from "@/core/context";
 import { toActionResult, type ActionResult } from "@/core/errors";
 
 /** The one action for anonymous users, so it cannot use `defineAction`; all guards are in `signIn`. */
@@ -21,9 +22,19 @@ export async function signInAction(input: SignInInput): Promise<ActionResult<nul
   }
 }
 
-/** Ends the current session and goes to the login page. */
+/** Ends the current session, audits it and goes to the login page. */
 export async function signOutAction(): Promise<void> {
+  // Read before the session is gone.
+  const user = await getUserContext();
   await getAuth().signOut(await headers());
+  if (user) {
+    await recordAudit(user.db, user, {
+      action: "user.logout",
+      entityType: "user",
+      entityId: user.userId,
+      summary: `${user.userEmail} signed out`,
+    });
+  }
   redirect("/login");
 }
 

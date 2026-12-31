@@ -1,6 +1,6 @@
 # ADR-0015: Host on Vercel first; share the e-commerce Supabase project
 
-- **Status:** Accepted
+- **Status:** Accepted (test database part amended by [ADR-0016](0016-embedded-test-database.md))
 - **Date:** 2026-12-31
 - **Related:** supersedes [ADR-0007](0007-hosting-cloudflare-opennext.md); amends [ADR-0006](0006-storage-s3-compatible-adapter.md);
   [spec 10](../spec/10-deployment-and-environments.md); [change record](../changes/2026-12-31-005-vercel-first.md)

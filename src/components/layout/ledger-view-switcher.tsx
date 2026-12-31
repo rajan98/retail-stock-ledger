@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useEffectEvent, useState } from "react";
 import { useController } from "react-hook-form";
 import { toast } from "sonner";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { FormError } from "@/components/shared/form/form-fields";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
@@ -327,12 +327,4 @@ function PinForm({ tenant, hasPin, onSaved }: { tenant: Tenant; hasPin: boolean;
       </FieldGroup>
     </form>
   );
-}
-
-function FormError({ message }: { message: string | null }) {
-  return message ? (
-    <Alert variant="destructive">
-      <AlertDescription>{message}</AlertDescription>
-    </Alert>
-  ) : null;
 }

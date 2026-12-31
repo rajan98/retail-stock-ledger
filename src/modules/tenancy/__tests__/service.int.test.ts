@@ -6,6 +6,7 @@ import { getAuth } from "@/core/auth/provider";
 import { authSessions, users } from "@/core/auth/schema";
 import type { RequestContext, UserContext } from "@/core/context";
 import { getDb } from "@/core/db";
+import { listAccessibleStores } from "@/core/context/tenant";
 import { getSetting } from "@/core/settings";
 import { memberships } from "@/core/tenancy/schema";
 import { truncateRsl } from "../../../../tests/integration/test-db";
@@ -79,7 +80,10 @@ describe("createOrganization", () => {
 
   it("derives a free slug, rejects a taken one and needs the super admin", async () => {
     const again = await createOrganization(admin, organizationInput("Purnima Enterprise", "owner-a@example.com"));
-    expect(again).toMatchObject({ orgSlug: "purnima-enterprise-2", owner: { existingAccount: true } });
+    expect(again).toMatchObject({
+      orgSlug: "purnima-enterprise-2",
+      owner: { existingAccount: true, passwordReplaced: true },
+    });
     const taken = { ...organizationInput("X", "x@example.com"), slug: a.orgSlug };
     await expect(createOrganization(admin, taken)).rejects.toMatchObject({ code: "CONFLICT" });
     await expect(createOrganization(a.ctx, organizationInput("Y", "y@example.com"))).rejects.toMatchObject({
@@ -186,17 +190,30 @@ describe("passwords", () => {
     // Even an owner may not set another owner's password.
     await expect(set(a.ctx, a.owner.membershipId)).rejects.toMatchObject({ code: "FORBIDDEN" });
 
-    await createMember(b.ctx, memberInput("cashier@example.com", "viewer"));
+    await createMember(platformActor(admin, b.orgId), memberInput("cashier@example.com", "viewer"));
     await expect(set(a.ctx, cashier.membershipId)).rejects.toMatchObject({ code: "FORBIDDEN" });
     const row = (await listMembers(a.ctx)).find((m) => m.membershipId === cashier.membershipId);
     expect(row).toMatchObject({ canSetPassword: false, canManage: true });
   });
 
   it("never lets an organization reach the platform administrator's password", async () => {
-    const added = await createMember(a.ctx, memberInput("platform@example.com", "viewer"));
-    expect(added.existingAccount).toBe(true);
+    const input = memberInput("platform@example.com", "viewer", [], { password: NEW_PASSWORD });
+    await expect(createMember(a.ctx, input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    // The super admin adds their own account: the password stays.
+    const added = await createMember(platformActor(admin, a.orgId), input);
+    expect(added).toMatchObject({ existingAccount: true, passwordReplaced: false });
     await expect(set(a.ctx, added.membershipId)).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(await getAuth().verifyPassword(added.userId, PASSWORD)).toBe(true);
+  });
+
+  it("lets nobody set their own password here, the super admin included", async () => {
+    const own = (await listMembers(platformActor(admin, a.orgId))).find((m) => m.userId === admin.userId)!;
+    expect(own.canSetPassword).toBe(false);
+    await expect(set(platformActor(admin, a.orgId), own.membershipId)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: expect.stringContaining("Account page"),
+    });
+    expect(await getAuth().verifyPassword(admin.userId, PASSWORD)).toBe(true);
   });
 
   it("lets the super admin set any password, without logging it", async () => {
@@ -211,24 +228,71 @@ describe("passwords", () => {
 });
 
 describe("existing accounts", () => {
-  it("adds only a membership and keeps name and password", async () => {
-    const input = memberInput("owner-b@example.com", "viewer", [], { name: "Someone", password: "ignored-password-1" });
-    const added = await createMember(a.ctx, input);
-    expect(added).toMatchObject({ existingAccount: true, userId: b.owner.userId });
+  const LINK_PASSWORD = "linked-horse-battery";
+  const input = (email = "owner-b@example.com", password = LINK_PASSWORD) =>
+    memberInput(email, "viewer", [], { name: "Someone", password });
+  const membershipsOf = (userId: string) => getDb().select().from(memberships).where(eq(memberships.userId, userId));
+
+  it("are not added by an organization's own owner or admin", async () => {
+    const before = await membershipsOf(b.owner.userId);
+    for (const actor of [a.ctx, orgAdmin]) {
+      await expect(createMember(actor, input())).rejects.toMatchObject({
+        code: "FORBIDDEN",
+        message: expect.stringContaining("platform administrator"),
+      });
+    }
+    expect(await membershipsOf(b.owner.userId)).toEqual(before);
+    expect(await getAuth().verifyPassword(b.owner.userId, LINK_PASSWORD)).toBe(false);
+  });
+
+  it("are added by the super admin only with a new password, which signs the user out", async () => {
+    const platform = platformActor(admin, a.orgId);
+    await expect(createMember(platform, input("owner-b@example.com", ""))).rejects.toMatchObject({
+      code: "VALIDATION",
+    });
+    await getDb()
+      .insert(authSessions)
+      .values({ userId: b.owner.userId, token: "link", expiresAt: new Date(Date.now() + 60_000) });
+
+    const added = await createMember(platform, input());
+    expect(added).toMatchObject({ existingAccount: true, passwordReplaced: true, userId: b.owner.userId });
     const [user] = await getDb().select().from(users).where(eq(users.id, b.owner.userId));
     expect(user?.name).toBe("Owner");
-    expect(await getAuth().verifyPassword(b.owner.userId, "ignored-password-1")).toBe(false);
-    await expect(createMember(a.ctx, input)).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await getAuth().verifyPassword(b.owner.userId, LINK_PASSWORD)).toBe(true);
+    expect(await getDb().select().from(authSessions).where(eq(authSessions.userId, b.owner.userId))).toHaveLength(0);
+    const rows = await getDb().select().from(auditLogs).where(eq(auditLogs.entityId, b.owner.userId));
+    expect(rows.map((r) => r.action)).toContain("member.set_password");
+    expect(JSON.stringify(await getDb().select().from(auditLogs))).not.toContain(LINK_PASSWORD);
+
+    await expect(createMember(platform, input())).rejects.toMatchObject({ code: "CONFLICT" });
     await setMemberStatus(a.ctx, { membershipId: added.membershipId, status: "disabled" });
-    await expect(createMember(a.ctx, input)).rejects.toMatchObject({
+    await expect(createMember(a.ctx, input())).rejects.toMatchObject({
       code: "CONFLICT",
       message: expect.stringContaining("Reactivate"),
     });
-    // The account and the other organization are untouched.
+    // The other organization is untouched.
     expect(await contextFor(b.owner.userId, b.orgSlug)).toMatchObject({ role: "owner" });
+    // The user now opens stores of both organizations.
+    await setMemberStatus(a.ctx, { membershipId: added.membershipId, status: "active" });
+    const accessible = await listAccessibleStores(getDb(), b.owner.userId);
+    expect(accessible.map((o) => o.orgSlug).sort()).toEqual([a.orgSlug, b.orgSlug].sort());
+    for (const org of accessible) expect(org.stores.map((s) => s.code)).toContain("main");
   });
 
-  it("requires a password for a new email", async () => {
+  it("are not linked while disabled", async () => {
+    const { userId } = await createMember(b.ctx, memberInput("disabled@example.com", "viewer"));
+    await getDb().update(users).set({ status: "disabled" }).where(eq(users.id, userId));
+    for (const actor of [a.ctx, platformActor(admin, a.orgId)]) {
+      await expect(createMember(actor, input("disabled@example.com"))).rejects.toMatchObject({
+        code: "INVALID_STATE",
+        message: expect.stringContaining("disabled"),
+      });
+    }
+    expect(await membershipsOf(userId)).toHaveLength(1);
+    expect(await getAuth().verifyPassword(userId, PASSWORD)).toBe(true);
+  });
+
+  it("a new email still requires a password", async () => {
     await expect(
       createMember(a.ctx, memberInput("new@example.com", "viewer", [], { password: "" })),
     ).rejects.toMatchObject({ code: "VALIDATION" });
@@ -291,9 +355,9 @@ describe("profile, status and settings", () => {
     const [audit] = await getDb().select().from(auditLogs).where(eq(auditLogs.action, "organization.suspend"));
     expect(audit?.summary).toContain("Payment overdue");
 
-    // Org B also has the account added to it in the password tests.
+    // Org B also has the accounts added to it in the password and existing-account tests.
     const list = await listOrganizations(admin, { search: "sharma", status: "suspended" });
-    expect(list).toMatchObject({ total: 1, rows: [{ storesUsed: 1, storesMax: 5, usersUsed: 2, usersMax: 10 }] });
+    expect(list).toMatchObject({ total: 1, rows: [{ storesUsed: 1, storesMax: 5, usersUsed: 3, usersMax: 10 }] });
     expect(list.rows[0]?.lastActivityAt).toBeInstanceOf(Date);
     await expect(listOrganizations(a.ctx)).rejects.toMatchObject({ code: "FORBIDDEN" });
   });

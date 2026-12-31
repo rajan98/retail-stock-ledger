@@ -43,6 +43,13 @@
       "when": 1798729732960,
       "tag": "0005_rsl_ledger_unlock_view",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798732902090,
+      "tag": "0006_rsl_owner_pins_drop_unused",
+      "breakpoints": true
     }
   ]
 }

@@ -164,7 +164,6 @@ describe("grants", () => {
 
   it("unlocks exactly one store for one session for 10 minutes", async () => {
     expect(await viewOf(owner)).toBe("internal");
-    expect(await viewOf(owner, "second")).toBe("authorized");
     expect(await viewOf(owner, null)).toBe("authorized");
     expect(await viewOf(await signedIn(owner.userId))).toBe("authorized");
 
@@ -175,11 +174,31 @@ describe("grants", () => {
     expect(status.secondsLeft).toBeGreaterThan(590);
   });
 
+  it("is revoked once another store is requested, not by organization pages or other sessions", async () => {
+    // Overview and settings requests have no store.
+    expect(await viewOf(owner, null)).toBe("authorized");
+    expect(await viewOf(await signedIn(owner.userId), "second")).toBe("authorized");
+    expect(await viewOf(owner)).toBe("internal");
+
+    expect(await viewOf(owner, "second")).toBe("authorized");
+    expect(await viewOf(owner)).toBe("authorized");
+    const [grant] = await getDb().select().from(ledgerUnlocks).orderBy(desc(ledgerUnlocks.createdAt)).limit(1);
+    expect(grant!.revokedAt).toBeInstanceOf(Date);
+    const audit = await getDb().select().from(auditLogs).where(eq(auditLogs.entityId, grant!.id));
+    expect(audit.map((r) => r.action).sort()).toEqual(["ledger.lock", "ledger.unlock"]);
+  });
+
   it("binds an overview grant to the overview only, and a new unlock ends the previous one", async () => {
     await unlock(owner, { storeCode: null, view: "consolidated" });
     expect(await viewOf(owner, null)).toBe("consolidated");
+    // A store request ends the overview grant.
     expect(await viewOf(owner)).toBe("authorized");
-    expect(await viewOf(owner, "second")).toBe("authorized");
+    expect(await viewOf(owner, null)).toBe("authorized");
+
+    await unlock(owner, { storeCode: null });
+    await unlock(owner);
+    expect(await viewOf(owner, null)).toBe("authorized");
+    expect(await viewOf(owner)).toBe("internal");
   });
 
   it("switches the view without extending the expiry", async () => {

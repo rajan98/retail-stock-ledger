@@ -27,6 +27,8 @@ import { MemberAccessFields, type AccessValue, type MemberStoreOption } from "./
 export type MemberCreateValues = z.input<typeof memberCreateSchema>;
 export type MemberUpdateValues = z.input<typeof memberUpdateSchema>;
 export type MemberPasswordValues = z.input<typeof memberPasswordSchema>;
+/** What adding a member reports back (see `MemberCreated` of the service). */
+export type MemberAdded = { existingAccount: boolean; passwordReplaced: boolean };
 
 /** Mount only while open, so every opening starts with a fresh form. */
 function MemberDialog({
@@ -77,11 +79,13 @@ export function AddMemberDialog({
 }: {
   stores: MemberStoreOption[];
   actorRole: OrgRole | null;
-  onCreate: (values: MemberCreateValues) => Promise<ActionResult<{ existingAccount: boolean }>>;
+  onCreate: (values: MemberCreateValues) => Promise<ActionResult<MemberAdded>>;
   onClose: () => void;
 }) {
-  // Email of an account that already existed, shown as the result.
-  const [existing, setExisting] = useState<string | null>(null);
+  // Only the super admin may add an email that already has an account (spec 05 §1.1).
+  const platform = actorRole === null;
+  // Shown as the result when the account already existed.
+  const [existing, setExisting] = useState<{ email: string; passwordReplaced: boolean } | null>(null);
   const { form, onSubmit, pending, formError } = useActionForm({
     schema: memberCreateSchema,
     action: onCreate,
@@ -93,9 +97,9 @@ export function AddMemberDialog({
       allStores: false,
       storeIds: stores.length === 1 ? [stores[0]!.id] : [],
     },
-    onSuccess: ({ existingAccount }) => {
+    onSuccess: ({ existingAccount, passwordReplaced }) => {
       if (existingAccount) {
-        setExisting(form.getValues("email").trim().toLowerCase());
+        setExisting({ email: form.getValues("email").trim().toLowerCase(), passwordReplaced });
         return;
       }
       toast.success("User added.");
@@ -117,7 +121,10 @@ export function AddMemberDialog({
       <MemberDialog title="User added" onClose={onClose}>
         <Alert>
           <AlertDescription>
-            {existing} already had an account, so only the membership was added. Their name and password are unchanged.
+            {existing.email} already had an account, so it was added to this organization. Its name is unchanged.{" "}
+            {existing.passwordReplaced
+              ? "A new password is set and the user is signed out everywhere. Tell it to them in person."
+              : "It is your own account, so the password is unchanged."}
           </AlertDescription>
         </Alert>
         <DialogFooter>
@@ -130,7 +137,11 @@ export function AddMemberDialog({
   return (
     <MemberDialog
       title="Add user"
-      description="If the email already has an account, only the membership is added and its name and password stay unchanged."
+      description={
+        platform
+          ? "An existing email is added with the new password you enter: the user is signed out everywhere. The name stays."
+          : "Existing emails must be added by the platform administrator."
+      }
       onClose={onClose}
     >
       <form method="post" onSubmit={onSubmit} noValidate>
@@ -150,7 +161,11 @@ export function AddMemberDialog({
             label="Password"
             type="password"
             autoComplete="new-password"
-            description={`At least ${MIN_PASSWORD_LENGTH} characters. Leave empty for an existing account.`}
+            description={
+              platform
+                ? `At least ${MIN_PASSWORD_LENGTH} characters. Required for an existing account too: a new password is set and the user is signed out everywhere.`
+                : `At least ${MIN_PASSWORD_LENGTH} characters.`
+            }
             error={errors.password}
             {...form.register("password")}
           />

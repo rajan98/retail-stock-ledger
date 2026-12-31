@@ -86,6 +86,9 @@ gcloud run deploy rsl --image <REGION>-docker.pkg.dev/<PROJECT_ID>/rsl/app:<sha>
   --set-secrets DATABASE_URL=DATABASE_URL:latest,BETTER_AUTH_SECRET=BETTER_AUTH_SECRET:latest,CRON_SECRET=CRON_SECRET:latest,SUPABASE_SECRET_KEY=SUPABASE_SECRET_KEY:latest
 ```
 - Set `APP_ENV=production`: without `VERCEL_ENV` it defaults to `local`.
+- **Before going live, fix client IP detection:** `src/core/context/request-info.ts#getRequestInfo` trusts the first
+  `x-forwarded-for` value. Cloud Run's front end appends to a client-supplied header, so read the value the trusted
+  proxy added (or put a proxy in front that overwrites the header), else sign-in rate limits can be evaded (spec 09).
 - DB on Supabase: `DATABASE_URL` = transaction pooler (6543) with `rsl_app.<ref>`.
 - DB on Cloud SQL: follow `rsl-vendor-switch` (DB section) first. Connect via the Cloud SQL connector / private IP.
 - Storage on GCS: create a bucket + HMAC key for a service account → `STORAGE_PROVIDER=s3`,

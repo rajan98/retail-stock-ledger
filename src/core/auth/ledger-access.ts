@@ -1,8 +1,9 @@
 // Server-side policy of restricted views (spec 11 §2). A grant is re-validated against live data on every request.
 import "server-only";
-import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { recordAudit } from "@/core/audit";
 import { authAccounts, ledgerUnlocks, ownerPins, users } from "@/core/auth/schema";
-import type { Db, Tx } from "@/core/db";
+import { withTransaction, type Db, type Tx } from "@/core/db";
 import { orgEntitlements } from "@/core/entitlements/schema";
 import { memberships } from "@/core/tenancy/schema";
 import type { EntryView, UnlockedView } from "./types";
@@ -14,6 +15,9 @@ export type LedgerScope = {
   sessionId: string;
   orgId: string;
   storeId: string | null;
+  requestId?: string;
+  ip?: string;
+  userAgent?: string | null;
 };
 
 export type LiveGrant = { id: string; view: UnlockedView; secondsLeft: number };
@@ -82,7 +86,55 @@ export async function findLiveGrant(scope: LedgerScope): Promise<LiveGrant | nul
   return grant ?? null;
 }
 
-/** The entry view of the request: the live grant's view, otherwise `authorized`. */
+/**
+ * Revokes the session's grant for any other scope of the organization (another store or the overview) once a
+ * store is requested. Requests without a store (overview, settings) revoke nothing.
+ */
+async function revokeOnStoreSwitch(scope: LedgerScope, storeId: string): Promise<void> {
+  const stale = await scope.db
+    .select({ id: ledgerUnlocks.id })
+    .from(ledgerUnlocks)
+    .where(
+      and(
+        eq(ledgerUnlocks.sessionId, scope.sessionId),
+        eq(ledgerUnlocks.userId, scope.userId),
+        eq(ledgerUnlocks.orgId, scope.orgId),
+        or(isNull(ledgerUnlocks.storeId), ne(ledgerUnlocks.storeId, storeId)),
+        isNull(ledgerUnlocks.revokedAt),
+        gt(ledgerUnlocks.expiresAt, sql`now()`),
+      ),
+    );
+  if (stale.length === 0) return;
+  await withTransaction(scope, async (tx) => {
+    const revoked = await tx
+      .update(ledgerUnlocks)
+      .set({ revokedAt: sql`now()` })
+      .where(
+        and(
+          inArray(
+            ledgerUnlocks.id,
+            stale.map((grant) => grant.id),
+          ),
+          isNull(ledgerUnlocks.revokedAt),
+        ),
+      )
+      .returning({ id: ledgerUnlocks.id });
+    // A parallel request of the same page load may have revoked it first.
+    for (const grant of revoked) {
+      await recordAudit(tx, scope, {
+        action: "ledger.lock",
+        entityType: "ledger_unlock",
+        entityId: grant.id,
+        summary: "Restricted views locked: another store was opened",
+      });
+    }
+  });
+}
+
+/** The entry view of the request: the live grant's view, otherwise `authorized`. Switching store locks. */
 export async function resolveEntryView(scope: LedgerScope): Promise<EntryView> {
-  return (await findLiveGrant(scope))?.view ?? "authorized";
+  const grant = await findLiveGrant(scope);
+  if (grant) return grant.view;
+  if (scope.storeId) await revokeOnStoreSwitch(scope, scope.storeId);
+  return "authorized";
 }

@@ -8,3 +8,4 @@ export {
 export { createStore, setStoreActive, updateStore } from "./stores";
 export { createMember, setMemberPassword, setMemberStatus, updateMember, type MemberCreated } from "./members";
 export { updateSettings } from "./settings";
+export { assertAccountNotOnlyOwner } from "./owners";

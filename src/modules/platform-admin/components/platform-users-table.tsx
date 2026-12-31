@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { ActionConfirmDialog } from "@/components/shared/action-confirm-dialog";
 import { createDataTableColumnHelper, DataTable, type DataTableRowAction } from "@/components/shared/data-table";
 import { DateText } from "@/components/shared/date-text";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -61,65 +60,63 @@ const filters = [
   },
 ];
 
-type Change = { kind: "status" | "role"; user: PlatformUserListItem };
+type Change = { kind: "status" | "demote"; user: PlatformUserListItem };
 
+/** Texts and action of a change that only needs a confirmation. Promotion asks for a password instead. */
 function describe({ kind, user }: Change) {
-  if (kind === "status") {
-    return user.status === "active"
-      ? {
-          title: `Disable ${user.name}?`,
-          description: "They are signed out everywhere and cannot sign in to any organization.",
-          label: "Disable",
-          destructive: true,
-          done: "Account disabled.",
-          run: () => setUserStatusAction({ userId: user.id, status: "disabled" }),
-        }
-      : {
-          title: `Enable ${user.name}?`,
-          description: "They can sign in again with their earlier access.",
-          label: "Enable",
-          destructive: false,
-          done: "Account enabled.",
-          run: () => setUserStatusAction({ userId: user.id, status: "active" }),
-        };
+  if (kind === "demote") {
+    return {
+      title: `Remove ${user.name} as super admin?`,
+      description: "They lose the platform console. Organization memberships are unchanged.",
+      label: "Remove super admin",
+      destructive: true,
+      done: "Super admin removed.",
+      run: () => setSuperAdminAction({ userId: user.id, superAdmin: false }),
+    };
   }
-  return user.platformRole === "super_admin"
+  return user.status === "active"
     ? {
-        title: `Remove ${user.name} as super admin?`,
-        description: "They lose the platform console. Organization memberships are unchanged.",
-        label: "Remove super admin",
+        title: `Disable ${user.name}?`,
+        description: "They are signed out everywhere and cannot sign in to any organization.",
+        label: "Disable",
         destructive: true,
-        done: "Super admin removed.",
-        run: () => setSuperAdminAction({ userId: user.id, superAdmin: false }),
+        done: "Account disabled.",
+        run: () => setUserStatusAction({ userId: user.id, status: "disabled" }),
       }
     : {
-        title: `Make ${user.name} a super admin?`,
-        description: "They can manage every organization and account on the platform.",
-        label: "Make super admin",
+        title: `Enable ${user.name}?`,
+        description: "They can sign in again with their earlier access.",
+        label: "Enable",
         destructive: false,
-        done: "Super admin added.",
-        run: () => setSuperAdminAction({ userId: user.id, superAdmin: true }),
+        done: "Account enabled.",
+        run: () => setUserStatusAction({ userId: user.id, status: "active" }),
       };
 }
 
-/** Mounted only while open, so every opening starts empty. */
-function PasswordDialog({ user, onClose }: { user: PlatformUserListItem; onClose: () => void }) {
+type PasswordChange = { user: PlatformUserListItem; promote: boolean };
+
+/** Sets a new password, alone or together with the super admin role. Mounted only while open. */
+function PasswordDialog({ user, promote, onClose }: PasswordChange & { onClose: () => void }) {
   const { form, onSubmit, pending, formError } = useActionForm({
     schema: userPasswordSchema,
-    action: setUserPasswordAction,
+    action: (values: { userId: string; password: string }) =>
+      promote ? setSuperAdminAction({ ...values, superAdmin: true }) : setUserPasswordAction(values),
     defaultValues: { userId: user.id, password: "" },
-    successMessage: "Password set.",
+    successMessage: promote ? "Super admin added." : "Password set.",
     onSuccess: onClose,
   });
   const { errors } = form.formState;
+  const submitLabel = promote ? "Make super admin" : "Set password";
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Set password for {user.name}</DialogTitle>
+          <DialogTitle>{promote ? `Make ${user.name} a super admin?` : `Set password for ${user.name}`}</DialogTitle>
           <DialogDescription>
-            They are signed out everywhere and sign in with the new password. Tell it to them in person.
+            {promote
+              ? "They can manage every organization and account on the platform. A new password is set and they are signed out everywhere. Tell it to them in person."
+              : "They are signed out everywhere and sign in with the new password. Tell it to them in person."}
           </DialogDescription>
         </DialogHeader>
         <form method="post" onSubmit={onSubmit} noValidate>
@@ -144,7 +141,7 @@ function PasswordDialog({ user, onClose }: { user: PlatformUserListItem; onClose
                 Cancel
               </Button>
               <Button type="submit" disabled={pending}>
-                {pending ? "Saving…" : "Set password"}
+                {pending ? "Saving…" : submitLabel}
               </Button>
             </DialogFooter>
           </FieldGroup>
@@ -165,19 +162,17 @@ export function PlatformUsersTable({
   pageSize: number;
 }) {
   const [change, setChange] = useState<Change | null>(null);
-  const [passwordFor, setPasswordFor] = useState<PlatformUserListItem | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [passwordFor, setPasswordFor] = useState<PasswordChange | null>(null);
 
   // Nothing here applies to oneself; the own password is changed on the Account page.
   const rowActions = (user: PlatformUserListItem): DataTableRowAction[] =>
     user.isSelf
       ? [{ label: "Change my password", href: "/account/password" }]
       : [
-          { label: "Set password", onSelect: () => setPasswordFor(user) },
-          {
-            label: user.platformRole === "super_admin" ? "Remove super admin" : "Make super admin",
-            onSelect: () => setChange({ kind: "role", user }),
-          },
+          { label: "Set password", onSelect: () => setPasswordFor({ user, promote: false }) },
+          user.platformRole === "super_admin"
+            ? { label: "Remove super admin", onSelect: () => setChange({ kind: "demote", user }) }
+            : { label: "Make super admin", onSelect: () => setPasswordFor({ user, promote: true }) },
           {
             label: user.status === "active" ? "Disable" : "Enable",
             destructive: user.status === "active",
@@ -185,25 +180,7 @@ export function PlatformUsersTable({
           },
         ];
 
-  const close = () => {
-    setChange(null);
-    setError(null);
-  };
-
   const details = change ? describe(change) : null;
-
-  const confirm = async () => {
-    if (!details) return true;
-    setError(null);
-    const result = await details.run();
-    if (!result.ok) {
-      setError(result.error.message);
-      toast.error(result.error.message);
-      return false;
-    }
-    toast.success(details.done);
-    return true;
-  };
 
   return (
     <>
@@ -217,18 +194,18 @@ export function PlatformUsersTable({
         filters={filters}
         rowActions={rowActions}
       />
-      {passwordFor ? <PasswordDialog user={passwordFor} onClose={() => setPasswordFor(null)} /> : null}
-      <ConfirmDialog
-        open={details !== null}
-        onOpenChange={(open) => !open && close()}
-        title={details?.title ?? "Confirm"}
-        description={details?.description}
-        confirmLabel={details?.label}
-        destructive={details?.destructive}
-        onConfirm={confirm}
-      >
-        <FormError message={error} />
-      </ConfirmDialog>
+      {passwordFor ? <PasswordDialog {...passwordFor} onClose={() => setPasswordFor(null)} /> : null}
+      {details ? (
+        <ActionConfirmDialog
+          title={details.title}
+          description={details.description}
+          confirmLabel={details.label}
+          destructive={details.destructive}
+          action={details.run}
+          successMessage={details.done}
+          onClose={() => setChange(null)}
+        />
+      ) : null}
     </>
   );
 }

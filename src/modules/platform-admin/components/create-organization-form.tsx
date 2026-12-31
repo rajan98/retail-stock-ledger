@@ -15,7 +15,8 @@ import { MIN_PASSWORD_LENGTH } from "@/core/auth/password";
 import { defaultEntitlements } from "@/core/entitlements/registry";
 import { GST_REGISTRATION_TYPES } from "@/core/tenancy/types";
 import { useActionForm } from "@/hooks/use-action-form";
-import { organizationCreateSchema, slugFromName } from "@/modules/tenancy/validators";
+import { GST_TYPE_LABELS } from "@/modules/tenancy/types";
+import { organizationCreateSchema, slugFromName, stateWithoutGstin } from "@/modules/tenancy/validators";
 import { createOrganizationAction } from "../actions";
 import { EntitlementFields, entitlementItems } from "./entitlement-fields";
 import { FormError, FormField } from "@/components/shared/form/form-fields";
@@ -31,8 +32,6 @@ const EMPTY_STORE: FirstStore = {
   gstin: "",
   city: "",
 };
-
-const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
 const labelled = (id: string, error?: { message?: string }) => ({ id, "aria-invalid": Boolean(error) });
 
@@ -60,11 +59,13 @@ export function CreateOrganizationForm() {
       owner: { name: "", email: "", password: "" },
     },
     onSuccess: ({ orgId, owner }) => {
-      toast.success(
-        owner.existingAccount
-          ? "Organization created. The owner already had an account; its name and password are unchanged."
-          : "Organization created.",
-      );
+      let message = "Organization created.";
+      if (owner.passwordReplaced) {
+        message += " The owner already had an account: a new password is set and they are signed out everywhere.";
+      } else if (owner.existingAccount) {
+        message += " Your own account is its owner; your password is unchanged.";
+      }
+      toast.success(message);
       router.push(`/platform/orgs/${orgId}`);
     },
   });
@@ -236,14 +237,24 @@ export function CreateOrganizationForm() {
                       label="GST registration"
                       error={errors.firstStore?.gstRegistrationType}
                     >
-                      <Select value={field.value} onValueChange={field.onChange}>
+                      <Select
+                        value={field.value}
+                        onValueChange={(value) => {
+                          field.onChange(value);
+                          if (value !== "unregistered") return;
+                          const { gstin, stateCode } = form.getValues("firstStore") ?? {};
+                          form.setValue("firstStore.stateCode", stateWithoutGstin(gstin, stateCode));
+                          form.setValue("firstStore.gstin", "");
+                          form.clearErrors(["firstStore.gstin", "firstStore.stateCode"]);
+                        }}
+                      >
                         <SelectTrigger id="store-gst-type" className="w-full">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
                           {GST_REGISTRATION_TYPES.map((type) => (
                             <SelectItem key={type} value={type}>
-                              {capitalize(type)}
+                              {GST_TYPE_LABELS[type]}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -271,8 +282,9 @@ export function CreateOrganizationForm() {
         <FieldSet>
           <FieldLegend>Owner account</FieldLegend>
           <p className="text-sm text-muted-foreground">
-            No email is sent: tell the owner their password in person. If the email already has an account, only the
-            membership is added.
+            No email is sent: tell the owner their password in person. An email that already has an account is added
+            with the new password you enter: a new password is set and the user is signed out everywhere. The name is
+            unchanged. Your own account keeps its password.
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField id="owner-name" label="Owner name" error={errors.owner?.name}>
@@ -294,7 +306,7 @@ export function CreateOrganizationForm() {
               id="owner-password"
               label="Owner password"
               error={errors.owner?.password}
-              description={`At least ${MIN_PASSWORD_LENGTH} characters. Leave empty for an existing account.`}
+              description={`At least ${MIN_PASSWORD_LENGTH} characters. Required for an existing account too.`}
             >
               <Input
                 {...labelled("owner-password", errors.owner?.password)}

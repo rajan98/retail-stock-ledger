@@ -11,9 +11,8 @@
 No environment sends email in v1. The production domain is not decided; use the `vercel.app` URL as `NEXT_PUBLIC_SITE_URL` until then.
 
 **Shared database** ([ADR-0015](../adr/0015-vercel-first-hosting.md)): `local` and `production` use one database for now.
-Integration tests may run against it with `RSL_ALLOW_SHARED_TEST_DB=true` and they `TRUNCATE` `rsl` tables. Once real
-RSL data exists, switch that off and use a separate test database. Do not give preview deployments the production
-database once it holds real data.
+Tests do not touch it: they use a throwaway embedded Postgres ([ADR-0016](../adr/0016-embedded-test-database.md)).
+Do not give preview deployments the production database once it holds real data.
 
 > Why not a second schema for staging in the same DB? It would double every name and risk a migration hitting
 > production. Staging gets its own database.
@@ -30,6 +29,8 @@ Decision: [ADR-0015](../adr/0015-vercel-first-hosting.md). Procedure: [rsl-fresh
 - Scheduled jobs use `crons` in `vercel.json`, added with the first cron route (§6).
 - Images are not optimized server-side (`images.unoptimized` in `next.config.ts`).
 - Do **not** rely on `middleware.ts`/`proxy.ts` for auth. Auth is enforced in layouts and actions.
+- Rate limits and audit rows read the client IP from `x-forwarded-for`. Vercel sets it; any other reverse proxy must
+  overwrite it ([09-security.md](09-security.md)).
 - No runtime filesystem writes, in-process timers or background workers. Use `after()` from `next/server` for work
   that runs after the response.
 - Vercel does not run migrations (§4).
@@ -48,7 +49,7 @@ Decision: [ADR-0015](../adr/0015-vercel-first-hosting.md). Procedure: [rsl-fresh
 | `BETTER_AUTH_SECRET` | yes | 32+ characters | Better Auth secret. Not shared with any other app |
 | `APP_ENV` | no (tests: yes) | `local` \| `staging` \| `production` | Default from `VERCEL_ENV` (`production` → `production`, `preview` → `staging`), else `local`. Set nothing on Vercel. Tests require `APP_ENV=local` (or CI) explicitly |
 | `AUTH_PROVIDER` | no | `better-auth` | |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | no | | Read by `pnpm rsl:create-super-admin` (Phase 01); it prompts for unset values |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | no | | Read by `pnpm rsl:create-super-admin` (from `.env.local` too); it prompts for unset values |
 | `CRON_SECRET` | production only | 16+ characters | Vercel Cron sends it as `Authorization: Bearer …` |
 | `STORAGE_PROVIDER` | no | `none` (default) \| `supabase` \| `s3` \| `memory` | No storage variable is needed until Phase 09 |
 | `STORAGE_PRIVATE_BUCKET` | no | `rsl-private` (default) | Private bucket, used by `supabase` and `s3` |
@@ -58,8 +59,8 @@ Decision: [ADR-0015](../adr/0015-vercel-first-hosting.md). Procedure: [rsl-fresh
 | `S3_REGION` | if `s3` | `ap-south-1` | |
 | `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | if `s3` | S3 access keys | |
 | `S3_FORCE_PATH_STYLE` | no | `true` (default) | Supabase needs path style |
-| `DATABASE_URL_TEST` / `DIRECT_DATABASE_URL_TEST` | no (tests) | as above, test database | Truncated by integration tests. If unset and `RSL_ALLOW_SHARED_TEST_DB=true`, tests use `DATABASE_URL` / `DIRECT_DATABASE_URL` |
-| `RSL_ALLOW_SHARED_TEST_DB` | no (tests) | `true` | Allows tests to truncate `rsl` in the app's database. Only while it holds no real data |
+| `DATABASE_URL_TEST` / `DIRECT_DATABASE_URL_TEST` | no (tests) | as above, test database | Optional (set both). Integration tests truncate it. Unset → embedded Postgres |
+| `RSL_ALLOW_SHARED_TEST_DB` | no (tests) | `true` | Only matters when the `*_TEST` URLs point at the app's database. Never set it once it holds real data |
 | `LOG_LEVEL` | no | `info` | |
 
 Local values go in `.env.local` (git-ignored). `.env.example` is committed without secrets (safe local defaults only).

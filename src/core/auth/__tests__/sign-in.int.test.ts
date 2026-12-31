@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { auditLogs } from "@/core/audit/schema";
-import { changePasswordAction } from "@/core/auth/actions";
+import { changePasswordAction, signOutAction } from "@/core/auth/actions";
 import { getAuth } from "@/core/auth/provider";
 import { authRateLimits, authSessions, users } from "@/core/auth/schema";
 import { signIn } from "@/core/auth/sign-in";
@@ -110,6 +110,19 @@ describe("changePasswordAction", () => {
     expect(await getDb().select().from(authSessions).where(eq(authSessions.userId, userId))).toHaveLength(1);
     expect(await getAuth().getSession(requestHeaders())).toMatchObject({ userId });
     expect(await auditRows("user.change_password")).toMatchObject([{ actorUserId: userId }]);
+  });
+});
+
+describe("signOutAction", () => {
+  it("ends the session and audits it", async () => {
+    jar.clear();
+    await getDb().delete(authRateLimits);
+    await attempt(`${PASSWORD}-2`);
+    expect(await getAuth().getSession(requestHeaders())).toMatchObject({ userId });
+
+    await expect(signOutAction()).rejects.toThrow("NEXT_REDIRECT");
+    expect(await getAuth().getSession(requestHeaders())).toBeNull();
+    expect(await auditRows("user.logout")).toMatchObject([{ actorUserId: userId, entityId: userId, orgId: null }]);
   });
 });
 

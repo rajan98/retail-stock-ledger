@@ -3,12 +3,18 @@ import { ORG_PAGE_SEGMENTS } from "@/core/tenancy/types";
 import type { Entitlements } from "@/core/entitlements/registry";
 import type { SettingKey } from "@/core/settings/registry";
 import type { stores } from "@/core/tenancy/schema";
-import type { MembershipStatus, OrgRole, OrgStatus } from "@/core/tenancy/types";
+import type { GstRegistrationType, MembershipStatus, OrgRole, OrgStatus } from "@/core/tenancy/types";
 
 /** Static routes beside `/app/[orgSlug]`, which a slug would otherwise shadow. */
 export const RESERVED_ORG_SLUGS: readonly string[] = ["new", "no-access"];
 /** Org pages beside `/app/[orgSlug]/[storeCode]`, plus `new` for create routes. */
 export const RESERVED_STORE_CODES: readonly string[] = [...ORG_PAGE_SEGMENTS, "new"];
+
+export const GST_TYPE_LABELS: Record<GstRegistrationType, string> = {
+  regular: "Regular",
+  composition: "Composition",
+  unregistered: "Unregistered",
+};
 
 /** GST state codes (first two digits of a GSTIN). */
 export const GST_STATES: Record<string, string> = {

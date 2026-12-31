@@ -4,6 +4,7 @@ import { and, asc, count, desc, eq, ilike, inArray, max, or, type SQL } from "dr
 import { auditLogs } from "@/core/audit/schema";
 import { users } from "@/core/auth/schema";
 import type { Db, Tx } from "@/core/db";
+import { containsPattern } from "@/core/db/like";
 import { scopeOrg } from "@/core/db/scope";
 import { getEntitlements } from "@/core/entitlements";
 import { AppError } from "@/core/errors";
@@ -207,14 +208,15 @@ export async function listOrganizations(
   assertSuperAdmin(user);
   const pageSize = Math.min(Math.max(params.pageSize ?? 20, 1), 100);
   const page = Math.max(params.page ?? 1, 1);
-  const search = params.search?.trim().replace(/[\\%_]/g, "\\$&");
+  const search = params.search?.trim();
+  const pattern = search ? containsPattern(search) : null;
   const filters: (SQL | undefined)[] = [
     params.status ? eq(organizations.status, params.status) : undefined,
-    search
+    pattern
       ? or(
-          ilike(organizations.name, `%${search}%`),
-          ilike(organizations.slug, `%${search}%`),
-          ilike(organizations.legalName, `%${search}%`),
+          ilike(organizations.name, pattern),
+          ilike(organizations.slug, pattern),
+          ilike(organizations.legalName, pattern),
         )
       : undefined,
   ];

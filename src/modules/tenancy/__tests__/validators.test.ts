@@ -5,6 +5,7 @@ import {
   organizationCreateSchema,
   settingsUpdateSchema,
   slugFromName,
+  stateWithoutGstin,
   storeCreateSchema,
 } from "../validators";
 
@@ -52,8 +53,20 @@ describe("store GST rules", () => {
     expect(fields(storeCreateSchema.safeParse({ ...store, timezone: "Mars/Base" }))).toEqual(["timezone"]);
   });
 
-  it("drops the GSTIN of an unregistered store", () => {
-    expect(storeCreateSchema.parse({ ...store, gstin: "27ABCDE1234F1Z5" }).gstin).toBeNull();
+  it("drops the GSTIN of an unregistered store but keeps its state", () => {
+    expect(storeCreateSchema.parse({ ...store, gstin: "27ABCDE1234F1Z5", stateCode: "29" })).toMatchObject({
+      gstin: null,
+      stateCode: "29",
+    });
+    expect(storeCreateSchema.parse(store).stateCode).toBeNull();
+  });
+
+  it("clears only a state that contradicts the dropped GSTIN", () => {
+    expect(stateWithoutGstin("27ABCDE1234F1Z5", "27")).toBe("27");
+    expect(stateWithoutGstin("27ABCDE1234F1Z5", "29")).toBe("");
+    expect(stateWithoutGstin("", "29")).toBe("29");
+    expect(stateWithoutGstin("2", "29")).toBe("29");
+    expect(stateWithoutGstin(undefined, undefined)).toBe("");
   });
 });
 

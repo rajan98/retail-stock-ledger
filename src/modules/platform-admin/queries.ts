@@ -4,12 +4,11 @@ import { and, asc, count, desc, eq, ilike, inArray, or, type SQL } from "drizzle
 import { auditLogs } from "@/core/audit/schema";
 import { ownerPins, users } from "@/core/auth/schema";
 import type { UserStatus } from "@/core/auth/types";
+import { containsPattern } from "@/core/db/like";
 import { scopeEntryVisibility, scopeOrg } from "@/core/db/scope";
 import { memberships, organizations } from "@/core/tenancy/schema";
 import { assertSuperAdmin, type PlatformActor, type TenancyActor } from "@/modules/tenancy";
 import { PLATFORM_PAGE_SIZE, type AuditListItem, type OrgStatusCounts, type PlatformUserListItem } from "./types";
-
-const likePattern = (search: string) => `%${search.replace(/[\\%_]/g, "\\$&")}%`;
 
 const offsetOf = (page = 1) => (Math.max(page, 1) - 1) * PLATFORM_PAGE_SIZE;
 
@@ -43,7 +42,7 @@ export async function listPlatformUsers(
   const search = params.search?.trim();
   const where = and(
     params.status ? eq(users.status, params.status) : undefined,
-    search ? or(ilike(users.name, likePattern(search)), ilike(users.email, likePattern(search))) : undefined,
+    search ? or(ilike(users.name, containsPattern(search)), ilike(users.email, containsPattern(search))) : undefined,
   );
   const [totalRow] = await user.db.select({ n: count() }).from(users).where(where);
   const rows = await user.db
