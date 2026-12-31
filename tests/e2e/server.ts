@@ -1,15 +1,17 @@
 // E2E server: a fresh embedded Postgres, a seeded super admin, and `next start` on the built app.
 // Started by playwright.config.ts after `next build`; run with `tsx --conditions=react-server`.
 import { spawn } from "node:child_process";
+import { rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runMigrations } from "../../scripts/lib/migrate";
 import { runSystemSeed } from "../../scripts/lib/seed";
 import { startEmbeddedDb } from "../integration/embedded-db";
-import { E2E_PORT, E2E_URL, SUPER_ADMIN } from "./env";
+import { E2E_DB_URL_FILE, E2E_PORT, E2E_URL, SUPER_ADMIN } from "./env";
 
 const db = await startEmbeddedDb();
 await runMigrations(db.migratorUrl);
 await runSystemSeed(db.migratorUrl);
+writeFileSync(E2E_DB_URL_FILE, db.appUrl);
 
 const env = {
   APP_ENV: "local",
@@ -33,6 +35,7 @@ const server = spawn(process.execPath, [next, "start", "--port", String(E2E_PORT
 
 async function shutdown(code: number) {
   server.kill();
+  rmSync(E2E_DB_URL_FILE, { force: true });
   await db.stop();
   process.exit(code);
 }
